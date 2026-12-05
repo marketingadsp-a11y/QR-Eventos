@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildFloatingBubbleLanes,
   computeEventStats,
   formatRelativeTimeEs,
   getAuthorInitials,
   getCarousel3DSlotTransform,
   getCollageGridSpec,
   getCollagePageItems,
+  getCommentBubbleSizeSpec,
   getNextSlideIndex,
   getPolaroidTiltDeg,
   parseBackgroundVideoSource,
@@ -37,6 +39,8 @@ const baseSettings: ProjectionSettings = {
   showEvaristoHost: true,
   showThumbnailRain: false,
   showMessageRibbon: true,
+  commentLayout: 'sidebar',
+  commentBubbleSize: 'md',
   spotlightItemId: null,
 };
 
@@ -279,5 +283,30 @@ test('getAuthorInitials derives clean two-letter monogram ignoring table suffix'
   assert.equal(getAuthorInitials('Camila Mendoza · Mesa 4'), 'CM');
   assert.equal(getAuthorInitials('Evaristo'), 'EV');
 });
+
+test('getCommentBubbleSizeSpec scales monotonically from sm to xl and caps visible count for larger sizes', () => {
+  const sm = getCommentBubbleSizeSpec('sm');
+  const md = getCommentBubbleSizeSpec('md');
+  const lg = getCommentBubbleSizeSpec('lg');
+  const xl = getCommentBubbleSizeSpec('xl');
+
+  assert.ok(sm.scaleFactor < md.scaleFactor);
+  assert.ok(md.scaleFactor < lg.scaleFactor);
+  assert.ok(lg.scaleFactor < xl.scaleFactor);
+  assert.ok(sm.sidebarMaxVisible > xl.sidebarMaxVisible);
+  assert.ok(sm.floatingMaxCount > xl.floatingMaxCount);
+});
+
+test('buildFloatingBubbleLanes distributes bubbles across distinct non-clumping lanes with negative stagger', () => {
+  const lanes = buildFloatingBubbleLanes(sampleItems, 4, 'lg');
+  assert.equal(lanes.length, 4);
+  const uniqueLefts = new Set(lanes.map((l) => l.leftPercent));
+  assert.equal(uniqueLefts.size, 4);
+  assert.ok(lanes.every((l) => l.leftPercent >= 5 && l.leftPercent <= 62));
+  assert.ok(lanes.every((l) => l.delaySec < 0));
+  assert.equal(lanes[0].variant, 'gold');
+  assert.equal(lanes[1].variant, 'navy');
+});
+
 
 

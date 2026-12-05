@@ -23,6 +23,8 @@
         "showEvaristoHost": { "type": "boolean" },
         "showThumbnailRain": { "type": "boolean" },
         "showMessageRibbon": { "type": "boolean" },
+        "commentLayout": { "type": "string", "enum": ["ribbon", "sidebar", "floating"] },
+        "commentBubbleSize": { "type": "string", "enum": ["sm", "md", "lg", "xl"] },
         "spotlightItemId": { "type": "string", "maxLength": 128 },
         "reactionCount": { "type": "integer" },
         "navSeq": { "type": "integer" },

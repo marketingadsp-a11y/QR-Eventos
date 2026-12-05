@@ -31,6 +31,8 @@ export type BackgroundTheme = 'cumbre' | 'gala' | 'nieve' | 'aura' | 'video';
 export type ModerationMode = 'auto' | 'manual';
 export type MediaOrientation = 'vertical' | 'horizontal';
 export type AmbientEffect = 'snow' | 'goldSparkles' | 'aurora' | 'confetti' | 'none';
+export type CommentLayoutMode = 'ribbon' | 'sidebar' | 'floating';
+export type CommentBubbleSize = 'sm' | 'md' | 'lg' | 'xl';
 
 export interface ProjectionSettings {
   eventName: string;
@@ -51,6 +53,8 @@ export interface ProjectionSettings {
   showEvaristoHost: boolean;
   showThumbnailRain: boolean;
   showMessageRibbon: boolean;
+  commentLayout: CommentLayoutMode;
+  commentBubbleSize: CommentBubbleSize;
   spotlightItemId: string | null;
 }
 

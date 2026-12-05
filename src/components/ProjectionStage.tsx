@@ -31,7 +31,9 @@ import {
   selectProjectionVisualPlaylist,
 } from '../utils/projectionLogic';
 import { AmbientEffectsLayer } from './AmbientEffectsLayer';
+import { FloatingComments3DLayer } from './FloatingComments3DLayer';
 import { LiveComments3DColumn } from './LiveComments3DColumn';
+import { QrCodeDisplay } from './QrCodeDisplay';
 
 const EVEREST_LOGO = '/assets/aistudio/everest-correo-2_3d65918a.png';
 const EVARISTO_IMG = '/assets/aistudio/descarga__2__4357d661.jpeg';
@@ -252,6 +254,18 @@ export function ProjectionStage({
   const isLightTheme = settings.background === 'nieve';
   const isVertical = settings.mediaOrientation === 'vertical';
   const transition = settings.transition;
+  const commentLayout = settings.commentLayout || 'sidebar';
+  const commentBubbleSize = settings.commentBubbleSize || 'md';
+  const showSidebarColumn = settings.showMessageRibbon && commentLayout === 'sidebar';
+  const showFloatingComments = settings.showMessageRibbon && commentLayout === 'floating';
+  const showBottomRibbon =
+    settings.showMessageRibbon && commentLayout === 'ribbon' && liveComments.length > 0;
+  const showClassicCompanionCard =
+    commentLayout === 'ribbon' && (settings.showQrOverlay || settings.showEvaristoHost);
+  const showFloatingQrDock =
+    !showSidebarColumn &&
+    !showClassicCompanionCard &&
+    (settings.showQrOverlay || settings.showEvaristoHost);
 
   const prevItem =
     playlist.length > 1
@@ -641,6 +655,8 @@ export function ProjectionStage({
       data-rhythm={settings.rhythm}
       data-transition={transition}
       data-collage-count={collageCount}
+      data-comment-layout={commentLayout}
+      data-bubble-size={commentBubbleSize}
       className={`group relative flex flex-col overflow-hidden select-none ${
         compact ? 'aspect-video w-full rounded-xl border border-slate-800' : 'h-screen w-screen'
       } ${bgClasses[settings.background]}`}
@@ -850,13 +866,13 @@ export function ProjectionStage({
         </div>
       </header>
 
-      {/* Center Projection Area: Strict 3/4 Left Photos + 1/4 Right 3D Comment Bubbles */}
+      {/* Center Projection Area: Adapts cleanly to sidebar (3/4 + 1/4), ribbon, or fullscreen floating bubbles */}
       <main className="relative z-20 flex flex-1 min-h-0 w-full items-stretch overflow-hidden">
-        {/* Left 3/4 Main Photo & Video Canvas with true 3D Perspective */}
+        {/* Main Photo & Video Canvas with true 3D Perspective */}
         <div
           data-testid="projection-photos-stage"
           className={`relative flex h-full min-w-0 items-center justify-center ${
-            settings.showMessageRibbon ? 'w-3/4' : 'w-full'
+            showSidebarColumn ? 'w-3/4' : 'flex-1 w-full'
           } ${compact ? 'p-3' : 'px-8 py-6'}`}
           style={{
             perspective: transition === 'carousel' || transition === 'flip' ? '1150px' : '1400px',
@@ -1272,10 +1288,11 @@ export function ProjectionStage({
           )}
         </div>
 
-        {/* Right 1/4 Panel: Fluid 3D Mobile/WhatsApp Comment Bubbles + Docked Evaristo & QR */}
-        {settings.showMessageRibbon && (
+        {/* Mode 1: Right 1/4 Panel — Fluid 3D Mobile/WhatsApp Comment Bubbles + Docked Evaristo & QR */}
+        {showSidebarColumn && (
           <LiveComments3DColumn
             comments={liveComments}
+            bubbleSize={commentBubbleSize}
             guestUrl={guestUrl}
             showQrOverlay={settings.showQrOverlay}
             showEvaristoHost={settings.showEvaristoHost}
@@ -1284,7 +1301,158 @@ export function ProjectionStage({
             compact={compact}
           />
         )}
+
+        {/* Mode 2 (Classic Ribbon Companion): Right Evaristo + Scannable QR Card */}
+        {showClassicCompanionCard && (
+          <aside
+            aria-label="Invitación QR Everest"
+            className={`relative z-20 flex shrink-0 flex-col items-center justify-center border-l backdrop-blur-md ${
+              isLightTheme
+                ? 'border-slate-200/80 bg-white/75 text-[#0A1628]'
+                : 'border-white/10 bg-[#0A1628]/78 text-white'
+            } ${compact ? 'w-[120px] gap-1.5 px-2.5 py-2' : 'w-[248px] gap-4 px-5 py-6'}`}
+          >
+            {settings.showEvaristoHost && (
+              <div
+                className={`overflow-hidden rounded-xl border border-[#EAB308]/55 shadow-lg ${
+                  compact ? 'h-12 w-12' : 'h-28 w-28'
+                }`}
+              >
+                <img
+                  src={EVARISTO_IMG}
+                  alt="Evaristo anfitrión Everest"
+                  className="h-full w-full object-cover object-top"
+                  referrerPolicy="no-referrer"
+                />
+              </div>
+            )}
+
+            <div className="text-center">
+              <p
+                className={`font-semibold text-[#EAB308] ${
+                  compact ? 'text-[9px]' : 'text-sm'
+                }`}
+              >
+                ¡Sumate a la pantalla!
+              </p>
+              {!compact && (
+                <p
+                  className={`mt-1 text-xs leading-relaxed ${
+                    isLightTheme ? 'text-slate-600' : 'text-slate-300'
+                  }`}
+                >
+                  Escaneá el QR y compartí tus fotos y mensajes en vivo.
+                </p>
+              )}
+            </div>
+
+            {settings.showQrOverlay && (
+              <div className={`rounded-xl bg-white shadow-inner ${compact ? 'p-1' : 'p-2.5'}`}>
+                <QrCodeDisplay
+                  value={guestUrl}
+                  size={compact ? 54 : 138}
+                  darkColor="#0A1628"
+                  lightColor="#FFFFFF"
+                />
+              </div>
+            )}
+          </aside>
+        )}
+
+        {/* Mode 3 (Fullscreen Floating 3D Bubbles): Full-screen photos + gliding 3D comments */}
+        {showFloatingComments && (
+          <FloatingComments3DLayer
+            comments={liveComments}
+            bubbleSize={commentBubbleSize}
+            isLightTheme={isLightTheme}
+            isPaused={settings.isPaused}
+            compact={compact}
+          />
+        )}
+
+        {/* Unobtrusive Corner QR + Evaristo Dock when in Full-Screen Floating mode (or comments hidden) */}
+        {showFloatingQrDock && (
+          <div
+            aria-label="Código QR flotante Everest"
+            className={`pointer-events-none absolute right-4 bottom-4 z-35 flex items-center rounded-2xl border backdrop-blur-xl shadow-2xl ${
+              isLightTheme
+                ? 'border-slate-200/90 bg-white/88 text-[#0A1628]'
+                : 'border-[#EAB308]/40 bg-[#071224]/86 text-white'
+            } ${compact ? 'gap-1.5 p-1.5 right-2 bottom-2' : 'gap-3 p-3'}`}
+          >
+            {settings.showEvaristoHost && (
+              <div
+                className={`shrink-0 overflow-hidden rounded-xl border border-[#EAB308]/60 ${
+                  compact ? 'h-7 w-7' : 'h-14 w-14'
+                }`}
+              >
+                <img
+                  src={EVARISTO_IMG}
+                  alt="Evaristo anfitrión Everest"
+                  className="h-full w-full object-cover object-top"
+                  referrerPolicy="no-referrer"
+                />
+              </div>
+            )}
+            {!compact && (
+              <div className="max-w-[126px] text-left">
+                <p className="text-xs font-semibold leading-tight text-[#EAB308]">
+                  ¡Sumate en vivo!
+                </p>
+                <p
+                  className={`mt-0.5 text-[11px] leading-snug ${
+                    isLightTheme ? 'text-slate-600' : 'text-slate-300'
+                  }`}
+                >
+                  Escaneá y mandá fotos o saludos
+                </p>
+              </div>
+            )}
+            {settings.showQrOverlay && (
+              <div className={`shrink-0 rounded-lg bg-white shadow-inner ${compact ? 'p-0.5' : 'p-1.5'}`}>
+                <QrCodeDisplay
+                  value={guestUrl}
+                  size={compact ? 30 : 68}
+                  darkColor="#0A1628"
+                  lightColor="#FFFFFF"
+                />
+              </div>
+            )}
+          </div>
+        )}
       </main>
+
+      {/* Mode 2 (Classic Bottom Ticker Ribbon) */}
+      {showBottomRibbon && (
+        <footer
+          aria-label="Cinta de comentarios en vivo"
+          data-testid="message-ribbon"
+          className={`relative z-25 shrink-0 overflow-hidden border-t backdrop-blur-md ${
+            isLightTheme
+              ? 'border-slate-200/90 bg-white/88 text-[#0A1628]'
+              : 'border-white/10 bg-[#071224]/88 text-white'
+          } ${compact ? 'py-1' : 'py-2.5'}`}
+        >
+          <div className="animate-marquee-ribbon flex w-max items-center gap-10 whitespace-nowrap">
+            {[...liveComments, ...liveComments].map((msg, idx) => (
+              <span
+                key={`ribbon-${msg.id}-${idx}`}
+                className={`inline-flex items-center gap-2 ${
+                  compact ? 'text-[9px]' : 'text-sm'
+                }`}
+              >
+                <span className="font-semibold text-[#EAB308]">{msg.author}:</span>
+                <span className={isLightTheme ? 'text-slate-700' : 'text-slate-100'}>
+                  {msg.message}
+                </span>
+                <span aria-hidden="true" className="ml-4 text-[#EAB308]/45">
+                  ◆
+                </span>
+              </span>
+            ))}
+          </div>
+        </footer>
+      )}
 
       {/* Floating Live Reactions Overlay */}
       <div

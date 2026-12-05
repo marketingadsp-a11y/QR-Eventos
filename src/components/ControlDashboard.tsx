@@ -23,6 +23,8 @@ import type {
   AlbumKind,
   AmbientEffect,
   BackgroundTheme,
+  CommentBubbleSize,
+  CommentLayoutMode,
   EventState,
   LiveReaction,
   MediaItem,
@@ -98,6 +100,35 @@ const AMBIENT_EFFECT_OPTIONS: { value: AmbientEffect; label: string }[] = [
 ];
 
 const COLLAGE_COUNTS = [1, 2, 3, 4, 5, 6] as const;
+
+const COMMENT_LAYOUT_OPTIONS: {
+  value: CommentLayoutMode;
+  label: string;
+  desc: string;
+}[] = [
+  {
+    value: 'floating',
+    label: 'Burbujas flotantes',
+    desc: 'Fotos a pantalla completa con comentarios flotando en 3D',
+  },
+  {
+    value: 'sidebar',
+    label: 'Columna 1/4 3D',
+    desc: '3/4 fotos a la izquierda y 1/4 chat 3D a la derecha',
+  },
+  {
+    value: 'ribbon',
+    label: 'Cinta inferior',
+    desc: 'Estilo clásico con marquesina deslizante abajo',
+  },
+];
+
+const COMMENT_BUBBLE_SIZES: { value: CommentBubbleSize; label: string }[] = [
+  { value: 'sm', label: 'Chico' },
+  { value: 'md', label: 'Mediano' },
+  { value: 'lg', label: 'Grande' },
+  { value: 'xl', label: 'Extra' },
+];
 
 const QUICK_REACTIONS = ['👏', '🔥', '❤️', '🎉', '🏔️', '🥂'];
 
@@ -1201,6 +1232,79 @@ export function ControlDashboard({
             </div>
           </section>
 
+          {/* Comment Display Layout & Bubble Size */}
+          <section className="space-y-4 rounded-2xl border border-white/10 bg-[#0B172A] p-5">
+            <div>
+              <h3 className="text-sm font-semibold text-white">
+                Comentarios en Pantalla
+              </h3>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Elegí cómo se muestran los saludos y mensajes de tus invitados.
+              </p>
+              <div className="mt-3 space-y-1.5">
+                {COMMENT_LAYOUT_OPTIONS.map((opt) => {
+                  const active = (settings.commentLayout || 'sidebar') === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          commentLayout: opt.value,
+                          showMessageRibbon: true,
+                        })
+                      }
+                      className={`flex w-full flex-col rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[#EAB308] bg-[#EAB308]/15 text-white'
+                          : 'border-white/10 bg-[#081222] text-slate-300 hover:border-white/20'
+                      }`}
+                    >
+                      <span
+                        className={`text-xs font-semibold ${
+                          active ? 'text-[#F3C63F]' : 'text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </span>
+                      <span className="mt-0.5 text-[11px] text-slate-400">
+                        {opt.desc}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-white">Tamaño de burbujas</span>
+                <span className="text-[11px] text-slate-400">
+                  Flotantes y columna 3D
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-4 gap-1.5">
+                {COMMENT_BUBBLE_SIZES.map((sz) => {
+                  const active = (settings.commentBubbleSize || 'md') === sz.value;
+                  return (
+                    <button
+                      key={sz.value}
+                      type="button"
+                      onClick={() => onUpdateSettings({ commentBubbleSize: sz.value })}
+                      className={`rounded-lg border px-2 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[#EAB308] bg-[#EAB308] text-[#071224] font-semibold'
+                          : 'border-white/10 bg-[#081222] text-slate-300 hover:border-white/25'
+                      }`}
+                    >
+                      {sz.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+
           {/* Visual Overlays & Effects */}
           <section className="rounded-2xl border border-white/10 bg-[#0B172A] p-5">
             <h3 className="text-sm font-semibold text-white">Efectos y Elementos</h3>
@@ -1224,8 +1328,8 @@ export function ControlDashboard({
                   },
                   {
                     key: 'showMessageRibbon',
-                    label: 'Comentarios en burbujas 3D',
-                    desc: 'Columna derecha (1/4) con chat en vivo estilo móvil',
+                    label: 'Mostrar comentarios en vivo',
+                    desc: 'Activa u oculta los mensajes en la proyección',
                   },
                 ] as const
               ).map((toggle) => {

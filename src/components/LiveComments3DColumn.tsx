@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCheck, MessageCircleHeart } from 'lucide-react';
-import type { MediaItem } from '../types/event';
-import { formatRelativeTimeEs, getAuthorInitials } from '../utils/projectionLogic';
+import type { CommentBubbleSize, MediaItem } from '../types/event';
+import {
+  formatRelativeTimeEs,
+  getAuthorInitials,
+  getCommentBubbleSizeSpec,
+} from '../utils/projectionLogic';
 import { QrCodeDisplay } from './QrCodeDisplay';
 
 const EVARISTO_IMG = '/assets/aistudio/descarga__2__4357d661.jpeg';
 
 interface LiveComments3DColumnProps {
   comments: MediaItem[];
+  bubbleSize?: CommentBubbleSize;
   guestUrl: string;
   showQrOverlay: boolean;
   showEvaristoHost: boolean;
@@ -19,6 +24,7 @@ interface LiveComments3DColumnProps {
 
 export function LiveComments3DColumn({
   comments,
+  bubbleSize = 'md',
   guestUrl,
   showQrOverlay,
   showEvaristoHost,
@@ -26,7 +32,8 @@ export function LiveComments3DColumn({
   isPaused,
   compact = false,
 }: LiveComments3DColumnProps) {
-  const maxVisible = compact ? 3 : 5;
+  const sizeSpec = useMemo(() => getCommentBubbleSizeSpec(bubbleSize), [bubbleSize]);
+  const maxVisible = compact ? 3 : sizeSpec.sidebarMaxVisible;
   const [windowOffset, setWindowOffset] = useState(0);
 
   // Smoothly roll through the comment feed when there are more messages than fit in the window
@@ -126,7 +133,7 @@ export function LiveComments3DColumn({
       {/* 3D Fluid WhatsApp / Mobile Chat Bubble Stream */}
       <div
         className={`relative flex flex-1 flex-col justify-end overflow-hidden ${
-          compact ? 'gap-1.5 px-2 py-2' : 'gap-3.5 px-4 py-4'
+          compact ? 'gap-1.5 px-2 py-2' : `${sizeSpec.sidebarGapClass} px-4 py-4`
         }`}
         style={{
           perspective: '950px',
@@ -228,7 +235,7 @@ export function LiveComments3DColumn({
                         ? 'rounded-2xl rounded-br-[4px]'
                         : 'rounded-2xl rounded-bl-[4px]'
                     } ${
-                      compact ? 'px-2 py-1.5' : 'px-3.5 py-2.5'
+                      compact ? 'px-2 py-1.5' : sizeSpec.sidebarPaddingClass
                     } ${
                       isNewest
                         ? 'shadow-[0_16px_34px_-8px_rgba(0,0,0,0.62)] ring-1 ring-[#EAB308]/35'
@@ -248,7 +255,9 @@ export function LiveComments3DColumn({
                       {!compact && (
                         <span
                           aria-hidden="true"
-                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tracking-tight ${
+                          className={`flex shrink-0 items-center justify-center rounded-full font-bold tracking-tight ${
+                            sizeSpec.avatarSizeClass
+                          } ${
                             isRight
                               ? 'bg-[#EAB308] text-[#071224]'
                               : isLightTheme
@@ -261,7 +270,7 @@ export function LiveComments3DColumn({
                       )}
                       <span
                         className={`truncate font-semibold ${
-                          compact ? 'text-[8px]' : 'text-xs'
+                          compact ? 'text-[8px]' : sizeSpec.authorTextClass
                         } ${
                           isLightTheme
                             ? isRight
@@ -279,7 +288,7 @@ export function LiveComments3DColumn({
                       className={`leading-snug break-words ${
                         compact
                           ? 'mt-0.5 line-clamp-2 text-[8.5px]'
-                          : 'mt-1.5 line-clamp-3 text-[13px] lg:text-sm'
+                          : `mt-1.5 line-clamp-3 ${sizeSpec.messageTextClass}`
                       } ${isLightTheme ? 'text-slate-800' : 'text-slate-100'}`}
                     >
                       {item.message}
@@ -289,7 +298,7 @@ export function LiveComments3DColumn({
                     {!compact && (
                       <div className="mt-1.5 flex items-center justify-end gap-1">
                         <span
-                          className={`font-mono-tabular text-[10px] ${
+                          className={`font-mono-tabular ${sizeSpec.timestampTextClass} ${
                             isLightTheme ? 'text-slate-500' : 'text-slate-400'
                           }`}
                         >

@@ -211,6 +211,42 @@
   animation-play-state: paused;
 }
 
+/* 3D Floating Comment Bubbles over Fullscreen Photos */
+@keyframes floatCommentBubble3D {
+  0% {
+    transform: translate3d(0, calc(96 * var(--bubble-vh, 1vh)), -40px) rotateY(var(--bubble-ry, 8deg)) rotateX(var(--bubble-rx, 3deg)) scale(0.84);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.96;
+  }
+  35% {
+    transform: translate3d(var(--bubble-sway, 26px), calc(60 * var(--bubble-vh, 1vh)), 22px) rotateY(calc(var(--bubble-ry, 8deg) * -0.65)) rotateX(0deg) scale(1);
+    opacity: 0.98;
+  }
+  68% {
+    transform: translate3d(calc(var(--bubble-sway, 26px) * -0.75), calc(24 * var(--bubble-vh, 1vh)), 30px) rotateY(var(--bubble-ry, 8deg)) rotateX(calc(var(--bubble-rx, 3deg) * -0.8)) scale(1.02);
+    opacity: 0.95;
+  }
+  90% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(calc(var(--bubble-sway, 26px) * 0.4), calc(-14 * var(--bubble-vh, 1vh)), -30px) rotateY(calc(var(--bubble-ry, 8deg) * -1)) rotateX(8deg) scale(0.9);
+    opacity: 0;
+  }
+}
+
+.animate-float-comment-3d {
+  animation: floatCommentBubble3D var(--bubble-duration, 19s) linear infinite;
+  animation-delay: var(--bubble-delay, 0s);
+  will-change: transform, opacity;
+}
+
+.animate-float-comment-3d.bubble-paused {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float-reaction,
   .animate-thumb-rain,
@@ -219,7 +255,8 @@
   .animate-alpine-aurora,
   .animate-gala-confetti,
   .animate-ken-burns,
-  .animate-marquee-ribbon {
+  .animate-marquee-ribbon,
+  .animate-float-comment-3d {
     animation: none !important;
   }
 }

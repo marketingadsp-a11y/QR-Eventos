@@ -42,6 +42,7 @@ service cloud.firestore {
           'backgroundVideoUrl', 'backgroundVideoDim', 'ambientEffect',
           'intervalSeconds', 'isPaused', 'moderationMode', 'showQrOverlay',
           'showEvaristoHost', 'showThumbnailRain', 'showMessageRibbon',
+          'commentLayout', 'commentBubbleSize',
           'spotlightItemId', 'reactionCount', 'navSeq', 'navDirection', 'updatedAt'
         ])
         && data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 64
@@ -63,6 +64,8 @@ service cloud.firestore {
         && data.showEvaristoHost is bool
         && data.showThumbnailRain is bool
         && data.showMessageRibbon is bool
+        && (!('commentLayout' in data) || data.commentLayout in ['ribbon', 'sidebar', 'floating'])
+        && (!('commentBubbleSize' in data) || data.commentBubbleSize in ['sm', 'md', 'lg', 'xl'])
         && (data.spotlightItemId == null || (data.spotlightItemId is string && data.spotlightItemId.size() <= 128))
         && data.reactionCount is int && data.reactionCount >= 0
         && (!('navSeq' in data) || (data.navSeq is int && data.navSeq >= 0))

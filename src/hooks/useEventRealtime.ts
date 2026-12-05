@@ -69,6 +69,8 @@ function sanitizeProjectionDoc(
     showEvaristoHost: Boolean(settings.showEvaristoHost),
     showThumbnailRain: Boolean(settings.showThumbnailRain),
     showMessageRibbon: Boolean(settings.showMessageRibbon),
+    commentLayout: settings.commentLayout || 'sidebar',
+    commentBubbleSize: settings.commentBubbleSize || 'md',
     spotlightItemId: settings.spotlightItemId ?? null,
     reactionCount: Math.max(0, Math.round(reactionCount || 0)),
     ...(typeof extra?.navSeq === 'number' ? { navSeq: extra.navSeq } : {}),
@@ -198,6 +200,19 @@ export function useEventRealtime() {
             showEvaristoHost: data.showEvaristoHost !== false,
             showThumbnailRain: data.showThumbnailRain !== false,
             showMessageRibbon: data.showMessageRibbon !== false,
+            commentLayout:
+              data.commentLayout === 'ribbon' ||
+              data.commentLayout === 'sidebar' ||
+              data.commentLayout === 'floating'
+                ? data.commentLayout
+                : 'sidebar',
+            commentBubbleSize:
+              data.commentBubbleSize === 'sm' ||
+              data.commentBubbleSize === 'md' ||
+              data.commentBubbleSize === 'lg' ||
+              data.commentBubbleSize === 'xl'
+                ? data.commentBubbleSize
+                : 'md',
             spotlightItemId: data.spotlightItemId ?? null,
           };
 

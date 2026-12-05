@@ -169,6 +169,8 @@ function createSeedState(): Omit<EventState, 'connectedClients'> {
     showEvaristoHost: true,
     showThumbnailRain: true,
     showMessageRibbon: true,
+    commentLayout: 'sidebar',
+    commentBubbleSize: 'md',
     spotlightItemId: null,
   };
 
@@ -586,6 +588,12 @@ async function startServer() {
     }
     if (typeof patch.showMessageRibbon === 'boolean') {
       next.showMessageRibbon = patch.showMessageRibbon;
+    }
+    if (['ribbon', 'sidebar', 'floating'].includes(patch.commentLayout)) {
+      next.commentLayout = patch.commentLayout;
+    }
+    if (['sm', 'md', 'lg', 'xl'].includes(patch.commentBubbleSize)) {
+      next.commentBubbleSize = patch.commentBubbleSize;
     }
     if (patch.spotlightItemId === null || typeof patch.spotlightItemId === 'string') {
       next.spotlightItemId = patch.spotlightItemId;

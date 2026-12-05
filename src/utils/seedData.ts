@@ -19,6 +19,8 @@ export const DEFAULT_PROJECTION_SETTINGS: ProjectionSettings = {
   showEvaristoHost: true,
   showThumbnailRain: true,
   showMessageRibbon: true,
+  commentLayout: 'sidebar',
+  commentBubbleSize: 'md',
   spotlightItemId: null,
 };
 

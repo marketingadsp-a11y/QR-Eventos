@@ -1,5 +1,6 @@
 import type {
   Album,
+  CommentBubbleSize,
   MediaItem,
   MediaOrientation,
   ProjectionSettings,
@@ -378,5 +379,142 @@ export function getAuthorInitials(author: string): string {
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return `${words[0][0]}${words[1][0]}`.toUpperCase();
 }
+
+export interface CommentBubbleSizeSpec {
+  size: CommentBubbleSize;
+  sidebarMaxVisible: number;
+  floatingMaxCount: number;
+  floatingWidthClass: string;
+  floatingPaddingClass: string;
+  sidebarPaddingClass: string;
+  sidebarGapClass: string;
+  authorTextClass: string;
+  messageTextClass: string;
+  avatarSizeClass: string;
+  timestampTextClass: string;
+  scaleFactor: number;
+}
+
+export function getCommentBubbleSizeSpec(
+  size: CommentBubbleSize = 'md'
+): CommentBubbleSizeSpec {
+  switch (size) {
+    case 'sm':
+      return {
+        size: 'sm',
+        sidebarMaxVisible: 6,
+        floatingMaxCount: 7,
+        floatingWidthClass: 'w-[225px] lg:w-[255px]',
+        floatingPaddingClass: 'px-3 py-2',
+        sidebarPaddingClass: 'px-2.5 py-2',
+        sidebarGapClass: 'gap-2.5',
+        authorTextClass: 'text-[11px]',
+        messageTextClass: 'text-xs',
+        avatarSizeClass: 'h-5 w-5 text-[9px]',
+        timestampTextClass: 'text-[9px]',
+        scaleFactor: 0.88,
+      };
+    case 'lg':
+      return {
+        size: 'lg',
+        sidebarMaxVisible: 4,
+        floatingMaxCount: 5,
+        floatingWidthClass: 'w-[335px] lg:w-[395px]',
+        floatingPaddingClass: 'px-5 py-3.5',
+        sidebarPaddingClass: 'px-4 py-3',
+        sidebarGapClass: 'gap-4',
+        authorTextClass: 'text-sm',
+        messageTextClass: 'text-base',
+        avatarSizeClass: 'h-8 w-8 text-xs',
+        timestampTextClass: 'text-[11px]',
+        scaleFactor: 1.15,
+      };
+    case 'xl':
+      return {
+        size: 'xl',
+        sidebarMaxVisible: 3,
+        floatingMaxCount: 4,
+        floatingWidthClass: 'w-[385px] lg:w-[465px]',
+        floatingPaddingClass: 'px-6 py-4',
+        sidebarPaddingClass: 'px-4 py-3.5',
+        sidebarGapClass: 'gap-4',
+        authorTextClass: 'text-base',
+        messageTextClass: 'text-lg lg:text-xl',
+        avatarSizeClass: 'h-9 w-9 text-sm',
+        timestampTextClass: 'text-xs',
+        scaleFactor: 1.32,
+      };
+    case 'md':
+    default:
+      return {
+        size: 'md',
+        sidebarMaxVisible: 5,
+        floatingMaxCount: 6,
+        floatingWidthClass: 'w-[280px] lg:w-[325px]',
+        floatingPaddingClass: 'px-4 py-2.5',
+        sidebarPaddingClass: 'px-3.5 py-2.5',
+        sidebarGapClass: 'gap-3.5',
+        authorTextClass: 'text-xs',
+        messageTextClass: 'text-[13px] lg:text-sm',
+        avatarSizeClass: 'h-6 w-6 text-[10px]',
+        timestampTextClass: 'text-[10px]',
+        scaleFactor: 1,
+      };
+  }
+}
+
+export interface FloatingBubbleLaneItem {
+  item: MediaItem;
+  laneIndex: number;
+  leftPercent: number;
+  durationSec: number;
+  delaySec: number;
+  swayPx: number;
+  rotateYDeg: number;
+  rotateXDeg: number;
+  variant: 'gold' | 'navy';
+}
+
+const FLOATING_LANE_PERCENTS = [5, 58, 28, 66, 12, 46, 36];
+
+/**
+ * Deterministically distributes live comments into well-spaced 3D floating lanes
+ * so bubbles glide across the entire photo canvas without clumping in one corner.
+ */
+export function buildFloatingBubbleLanes(
+  comments: MediaItem[],
+  maxCount: number,
+  size: CommentBubbleSize = 'md'
+): FloatingBubbleLaneItem[] {
+  if (comments.length === 0 || maxCount <= 0) return [];
+  const count = Math.min(maxCount, comments.length);
+  // Larger bubbles get slightly tighter max-left clamp so they never clip off the right edge
+  const maxLeft = size === 'xl' ? 58 : size === 'lg' ? 62 : 68;
+
+  return comments.slice(0, count).map((item, idx) => {
+    const rawLeft = FLOATING_LANE_PERCENTS[idx % FLOATING_LANE_PERCENTS.length];
+    const leftPercent = Math.min(maxLeft, rawLeft);
+    const durationSec = 17 + (idx % 4) * 2.5;
+    // Negative stagger spreads bubbles vertically across the screen from the very first frame
+    const phaseRatio = (idx + 0.35) / count;
+    const delaySec = Number((-durationSec * phaseRatio).toFixed(2));
+    const swayPx = idx % 2 === 0 ? 28 : -28;
+    const rotateYDeg = idx % 2 === 0 ? 9 : -9;
+    const rotateXDeg = idx % 3 === 0 ? 4 : -3;
+
+    return {
+      item,
+      laneIndex: idx,
+      leftPercent,
+      durationSec,
+      delaySec,
+      swayPx,
+      rotateYDeg,
+      rotateXDeg,
+      variant: idx % 2 === 0 ? 'gold' : 'navy',
+    };
+  });
+}
+
 
 
