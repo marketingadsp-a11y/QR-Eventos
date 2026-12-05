@@ -3,11 +3,16 @@ import assert from 'node:assert/strict';
 import {
   computeEventStats,
   formatRelativeTimeEs,
+  getAuthorInitials,
+  getCarousel3DSlotTransform,
   getCollageGridSpec,
   getCollagePageItems,
   getNextSlideIndex,
+  getPolaroidTiltDeg,
   parseBackgroundVideoSource,
+  selectProjectionCommentStream,
   selectProjectionPlaylist,
+  selectProjectionVisualPlaylist,
   upsertItemIdempotent,
   validateGuestSubmission,
 } from './projectionLogic';
@@ -226,3 +231,53 @@ test('formatRelativeTimeEs formats Spanish relative times', () => {
   assert.equal(formatRelativeTimeEs('2026-12-04T20:05:00.000Z', now), 'hace 5 min');
   assert.equal(formatRelativeTimeEs('2026-12-04T18:10:00.000Z', now), 'hace 2 h');
 });
+
+test('getCarousel3DSlotTransform produces symmetric 3D coverflow angles with center forward', () => {
+  const left = getCarousel3DSlotTransform(0, 3);
+  const center = getCarousel3DSlotTransform(1, 3);
+  const right = getCarousel3DSlotTransform(2, 3);
+
+  assert.equal(left.rotateY, 30);
+  assert.equal(center.rotateY, 0);
+  assert.equal(right.rotateY, -30);
+  assert.equal(center.isCenter, true);
+  assert.equal(left.isCenter, false);
+  assert.ok(center.translateZ > left.translateZ);
+  assert.ok(center.scale > left.scale);
+});
+
+test('getPolaroidTiltDeg returns distinct alternating non-zero organic angles', () => {
+  const tilts = [0, 1, 2, 3, 4, 5].map((i) => getPolaroidTiltDeg(i));
+  assert.ok(tilts.every((deg) => Math.abs(deg) >= 3));
+  assert.ok(tilts[0] < 0 && tilts[1] > 0);
+});
+
+test('selectProjectionVisualPlaylist excludes text-only message items from the 3/4 photo stage', () => {
+  const withApprovedMsg: MediaItem[] = [
+    ...sampleItems,
+    {
+      id: 'msg-approved',
+      albumId: 'album-live',
+      type: 'message',
+      author: 'Elena',
+      message: '¡Saludos a todos!',
+      status: 'approved',
+      createdAt: '2026-12-04T20:15:00.000Z',
+      likes: 1,
+    },
+  ];
+  const visuals = selectProjectionVisualPlaylist(withApprovedMsg, baseSettings);
+  assert.equal(visuals.every((i) => i.type === 'photo' || i.type === 'video'), true);
+  assert.equal(visuals.some((i) => i.id === 'msg-approved'), false);
+
+  const comments = selectProjectionCommentStream(withApprovedMsg, 'album-live');
+  assert.equal(comments[0].id, 'msg-approved');
+  assert.equal(comments.length, 3);
+});
+
+test('getAuthorInitials derives clean two-letter monogram ignoring table suffix', () => {
+  assert.equal(getAuthorInitials('Camila Mendoza · Mesa 4'), 'CM');
+  assert.equal(getAuthorInitials('Evaristo'), 'EV');
+});
+
+

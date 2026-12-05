@@ -285,3 +285,98 @@ export function formatRelativeTimeEs(isoString: string, nowMs: number = Date.now
   const diffDays = Math.floor(diffHr / 24);
   return `hace ${diffDays} d`;
 }
+
+export interface Carousel3DSlot {
+  rotateY: number;
+  scale: number;
+  translateZ: number;
+  zIndex: number;
+  opacity: number;
+  isCenter: boolean;
+}
+
+/**
+ * Computes deterministic 3D Coverflow arc transforms for any slot in a 1..6 card layout.
+ * Outer cards angle inward with negative depth; center card(s) pop forward.
+ */
+export function getCarousel3DSlotTransform(index: number, total: number): Carousel3DSlot {
+  if (total <= 1) {
+    return { rotateY: 0, scale: 1.02, translateZ: 40, zIndex: 20, opacity: 1, isCenter: true };
+  }
+  const center = (total - 1) / 2;
+  const offset = index - center;
+  const maxOffset = Math.max(1, center);
+  const normalized = offset / maxOffset; // -1 (leftmost) .. 0 (center) .. +1 (rightmost)
+  const absNorm = Math.abs(normalized);
+
+  // Left cards rotateY positive (angled toward center); right cards rotateY negative
+  const rotateY = Math.round(-normalized * 30) || 0;
+  const scale = Number((1.04 - absNorm * 0.14).toFixed(3));
+  const translateZ = Math.round(48 - absNorm * 90);
+  const zIndex = Math.round(20 - absNorm * 10);
+  const opacity = Number((1 - absNorm * 0.18).toFixed(2));
+
+  return {
+    rotateY,
+    scale,
+    translateZ,
+    zIndex,
+    opacity,
+    isCenter: absNorm < 0.35,
+  };
+}
+
+const POLAROID_TILTS = [-5.2, 4.1, -3.4, 4.8, -4.2, 3.6];
+
+export function getPolaroidTiltDeg(index: number): number {
+  return POLAROID_TILTS[((index % POLAROID_TILTS.length) + POLAROID_TILTS.length) % POLAROID_TILTS.length];
+}
+
+/**
+ * Selects approved visual items (photos & videos only) for the Left 3/4 projection stage.
+ */
+export function selectProjectionVisualPlaylist(
+  items: MediaItem[],
+  settings: ProjectionSettings
+): MediaItem[] {
+  const visualOnly = items.filter((item) => item.type === 'photo' || item.type === 'video');
+  return selectProjectionPlaylist(visualOnly, settings);
+}
+
+/**
+ * Selects approved text comments for the Right 1/4 3D chat bubble column.
+ * Prioritizes standalone text messages first (newest first), followed by photo/video captions.
+ */
+export function selectProjectionCommentStream(
+  items: MediaItem[],
+  activeAlbumId: string = 'all'
+): MediaItem[] {
+  const withText = items.filter((item) => {
+    if (item.status !== 'approved') return false;
+    if (!item.message || item.message.trim().length === 0) return false;
+    if (activeAlbumId !== 'all' && item.type !== 'message' && item.albumId !== activeAlbumId) {
+      return false;
+    }
+    return true;
+  });
+
+  const standaloneMessages = withText
+    .filter((i) => i.type === 'message')
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const mediaCaptions = withText
+    .filter((i) => i.type !== 'message')
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  return [...standaloneMessages, ...mediaCaptions].slice(0, 24);
+}
+
+export function getAuthorInitials(author: string): string {
+  const cleaned = author.split('·')[0].trim();
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'EV';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
+
+

@@ -1,0 +1,134 @@
+{
+  "entities": {
+    "ProjectionConfig": {
+      "title": "ProjectionConfig",
+      "description": "Live projection settings and global event configuration for Everest Live.",
+      "type": "object",
+      "properties": {
+        "eventName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "eventSubtitle": { "type": "string", "maxLength": 96 },
+        "activeAlbumId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rhythm": { "type": "string", "enum": ["all", "latest", "recent5", "collage"] },
+        "collageCount": { "type": "integer" },
+        "mediaOrientation": { "type": "string", "enum": ["vertical", "horizontal"] },
+        "transition": { "type": "string", "enum": ["fade", "slide", "zoom", "carousel", "polaroid", "flip"] },
+        "background": { "type": "string", "enum": ["cumbre", "gala", "nieve", "aura", "video"] },
+        "backgroundVideoUrl": { "type": "string", "maxLength": 500 },
+        "backgroundVideoDim": { "type": "number" },
+        "ambientEffect": { "type": "string", "enum": ["snow", "goldSparkles", "aurora", "confetti", "none"] },
+        "intervalSeconds": { "type": "integer" },
+        "isPaused": { "type": "boolean" },
+        "moderationMode": { "type": "string", "enum": ["auto", "manual"] },
+        "showQrOverlay": { "type": "boolean" },
+        "showEvaristoHost": { "type": "boolean" },
+        "showThumbnailRain": { "type": "boolean" },
+        "showMessageRibbon": { "type": "boolean" },
+        "spotlightItemId": { "type": "string", "maxLength": 128 },
+        "reactionCount": { "type": "integer" },
+        "navSeq": { "type": "integer" },
+        "navDirection": { "type": "string", "enum": ["next", "prev"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "eventName",
+        "eventSubtitle",
+        "activeAlbumId",
+        "rhythm",
+        "collageCount",
+        "mediaOrientation",
+        "transition",
+        "background",
+        "backgroundVideoUrl",
+        "backgroundVideoDim",
+        "ambientEffect",
+        "intervalSeconds",
+        "isPaused",
+        "moderationMode",
+        "showQrOverlay",
+        "showEvaristoHost",
+        "showThumbnailRain",
+        "showMessageRibbon",
+        "spotlightItemId",
+        "reactionCount"
+      ]
+    },
+    "Album": {
+      "title": "Album",
+      "description": "Event photo/video album for switching live projection feeds.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "description": { "type": "string", "maxLength": 140 },
+        "kind": { "type": "string", "enum": ["live", "curated", "sponsors"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "description", "kind", "createdAt"]
+    },
+    "MediaItem": {
+      "title": "MediaItem",
+      "description": "Guest or organizer photo, short video, or message projected live.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "albumId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["photo", "video", "message"] },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "videoUrl": { "type": "string", "maxLength": 500 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 42 },
+        "message": { "type": "string", "maxLength": 220 },
+        "status": { "type": "string", "enum": ["approved", "pending", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "likes": { "type": "integer" },
+        "featured": { "type": "boolean" }
+      },
+      "required": ["id", "albumId", "type", "author", "message", "status", "createdAt", "likes"]
+    },
+    "LiveReaction": {
+      "title": "LiveReaction",
+      "description": "Real-time floating emoji reaction sent by guests to the projection screen.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "emoji": { "type": "string", "enum": ["👏", "🔥", "❤️", "🎉", "🏔️", "🥂", "⭐", "🙌"] },
+        "author": { "type": "string", "maxLength": 28 },
+        "x": { "type": "integer" },
+        "createdAt": { "type": "integer" }
+      },
+      "required": ["id", "emoji", "x", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted admin allowlist document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/ProjectionConfig" },
+      "description": "Global live projection configuration document (config/projection)."
+    },
+    "/albums/{albumId}": {
+      "schema": { "$ref": "#/entities/Album" },
+      "description": "Event photo and video albums."
+    },
+    "/items/{itemId}": {
+      "schema": { "$ref": "#/entities/MediaItem" },
+      "description": "Photos, videos, and messages submitted by guests or organizers."
+    },
+    "/reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/LiveReaction" },
+      "description": "Live emoji reaction bursts displayed on the projection screen."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Event administrator records."
+    }
+  }
+}

@@ -10,6 +10,7 @@ import {
   Pause,
   Pin,
   Play,
+  RotateCcw,
   Search,
   Sparkles,
   Trash2,
@@ -1038,7 +1039,18 @@ export function ControlDashboard({
             </div>
 
             <div>
-              <h4 className="text-xs font-semibold text-white">Animación de Transición</h4>
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-semibold text-white">Animación de Transición</h4>
+                <button
+                  type="button"
+                  onClick={() => onNavigateProjection('next')}
+                  aria-label="Probar animación actual"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#F3C63F] hover:text-[#FEF08A] cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Probar efecto
+                </button>
+              </div>
               <div className="mt-2 grid grid-cols-2 gap-1.5">
                 {TRANSITION_OPTIONS.map((opt) => (
                   <button
@@ -1212,8 +1224,8 @@ export function ControlDashboard({
                   },
                   {
                     key: 'showMessageRibbon',
-                    label: 'Cinta de mensajes',
-                    desc: 'Muro inferior con saludos y dedicatorias',
+                    label: 'Comentarios en burbujas 3D',
+                    desc: 'Columna derecha (1/4) con chat en vivo estilo móvil',
                   },
                 ] as const
               ).map((toggle) => {

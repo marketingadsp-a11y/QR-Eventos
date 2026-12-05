@@ -334,6 +334,22 @@ async function startServer() {
     }
   });
 
+  // Image upload endpoint returning compact /uploads/... URLs (keeps Firestore documents small)
+  app.post('/api/upload-image', (req, res) => {
+    try {
+      const { imageDataUrl } = req.body ?? {};
+      if (typeof imageDataUrl !== 'string' || !imageDataUrl.startsWith('data:image/')) {
+        res.status(400).json({ error: 'Formato de imagen inválido.' });
+        return;
+      }
+      const imageUrl = saveBase64Image(imageDataUrl);
+      res.status(201).json({ imageUrl });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'No se pudo guardar la imagen.';
+      res.status(400).json({ error: message });
+    }
+  });
+
   app.post('/api/items', (req, res) => {
     try {
       const { author, message, imageDataUrl, videoUrl, albumId, forceApprove } = req.body ?? {};

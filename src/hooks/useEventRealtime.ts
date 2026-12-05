@@ -1,4 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocFromServer,
+  increment,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   Album,
   AlbumKind,
@@ -7,52 +23,102 @@ import type {
   MediaItem,
   ModerationStatus,
   ProjectionSettings,
-  ServerWsMessage,
 } from '../types/event';
 import { upsertItemIdempotent } from '../utils/projectionLogic';
+import {
+  createEverestSeedData,
+  DEFAULT_PROJECTION_SETTINGS,
+} from '../utils/seedData';
 
 export interface NavigateSignal {
   direction: 'next' | 'prev';
   seq: number;
 }
 
-const DEFAULT_SETTINGS: ProjectionSettings = {
-  eventName: 'Convención Anual Everest',
-  eventSubtitle: 'Soluciones Financieras · Proyección en Vivo',
-  activeAlbumId: 'album-envivo',
-  rhythm: 'collage',
-  collageCount: 3,
-  mediaOrientation: 'vertical',
-  transition: 'zoom',
-  background: 'cumbre',
-  backgroundVideoUrl: '',
-  backgroundVideoDim: 0.45,
-  ambientEffect: 'snow',
-  intervalSeconds: 7,
-  isPaused: false,
-  moderationMode: 'auto',
-  showQrOverlay: true,
-  showEvaristoHost: true,
-  showThumbnailRain: true,
-  showMessageRibbon: true,
-  spotlightItemId: null,
-};
+const ALLOWED_EMOJIS = ['👏', '🔥', '❤️', '🎉', '🏔️', '🥂', '⭐', '🙌'];
+
+function makeId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now()}_${rand}`;
+}
+
+function sanitizeProjectionDoc(
+  settings: ProjectionSettings,
+  reactionCount: number,
+  extra?: { navSeq?: number; navDirection?: 'next' | 'prev' }
+) {
+  return {
+    eventName: settings.eventName.trim().slice(0, 64) || 'Convención Anual Everest',
+    eventSubtitle: settings.eventSubtitle.trim().slice(0, 96),
+    activeAlbumId: settings.activeAlbumId || 'album-envivo',
+    rhythm: settings.rhythm,
+    collageCount: Math.min(6, Math.max(1, Math.round(settings.collageCount || 3))),
+    mediaOrientation: settings.mediaOrientation,
+    transition: settings.transition,
+    background: settings.background,
+    backgroundVideoUrl: (settings.backgroundVideoUrl || '').trim().slice(0, 500),
+    backgroundVideoDim: Math.min(
+      0.85,
+      Math.max(0.15, Number(settings.backgroundVideoDim ?? 0.45))
+    ),
+    ambientEffect: settings.ambientEffect,
+    intervalSeconds: Math.min(20, Math.max(3, Math.round(settings.intervalSeconds || 7))),
+    isPaused: Boolean(settings.isPaused),
+    moderationMode: settings.moderationMode,
+    showQrOverlay: Boolean(settings.showQrOverlay),
+    showEvaristoHost: Boolean(settings.showEvaristoHost),
+    showThumbnailRain: Boolean(settings.showThumbnailRain),
+    showMessageRibbon: Boolean(settings.showMessageRibbon),
+    spotlightItemId: settings.spotlightItemId ?? null,
+    reactionCount: Math.max(0, Math.round(reactionCount || 0)),
+    ...(typeof extra?.navSeq === 'number' ? { navSeq: extra.navSeq } : {}),
+    ...(extra?.navDirection ? { navDirection: extra.navDirection } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function sanitizeMediaItemDoc(item: MediaItem) {
+  const docData: Record<string, unknown> = {
+    id: item.id,
+    albumId: item.albumId,
+    type: item.type,
+    author: item.author.trim().slice(0, 42) || 'Invitado',
+    message: item.message.trim().slice(0, 220),
+    status: item.status,
+    createdAt: item.createdAt,
+    likes: Math.max(0, Math.round(item.likes || 0)),
+  };
+  if (item.imageUrl) docData.imageUrl = item.imageUrl;
+  if (item.videoUrl) docData.videoUrl = item.videoUrl;
+  if (typeof item.featured === 'boolean') docData.featured = item.featured;
+  return docData;
+}
 
 export function useEventRealtime() {
+  const fallbackSeed = useMemo(() => createEverestSeedData(), []);
+
   const [state, setState] = useState<EventState>({
-    albums: [],
-    items: [],
-    settings: DEFAULT_SETTINGS,
+    albums: fallbackSeed.albums,
+    items: fallbackSeed.items,
+    settings: fallbackSeed.settings,
     connectedClients: 1,
-    reactionCount: 0,
+    reactionCount: fallbackSeed.reactionCount,
   });
+
   const [loading, setLoading] = useState(true);
-  const [wsConnected, setWsConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reactions, setReactions] = useState<LiveReaction[]>([]);
-  const [navigateSignal, setNavigateSignal] = useState<NavigateSignal>({ direction: 'next', seq: 0 });
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimerRef = useRef<number | null>(null);
+  const [navigateSignal, setNavigateSignal] = useState<NavigateSignal>({
+    direction: 'next',
+    seq: 0,
+  });
+
+  const navSeqRef = useRef<number>(0);
+  const seenReactionsRef = useRef<Set<string>>(new Set());
+  const reactionsInitializedRef = useRef<boolean>(false);
+  const bootstrapCheckedRef = useRef<boolean>(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   const pushReaction = useCallback((reaction: LiveReaction) => {
     setReactions((prev) => [...prev.slice(-24), reaction]);
@@ -61,133 +127,234 @@ export function useEventRealtime() {
     }, 4300);
   }, []);
 
-  const fetchInitialState = useCallback(async () => {
-    try {
-      const res = await fetch('/api/state');
-      if (!res.ok) throw new Error('Error al conectar con el servidor del evento.');
-      const data: EventState = await res.json();
-      setState(data);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo cargar el estado del evento.');
-    } finally {
-      setLoading(false);
+  // 1. One-time safe initialization of Firestore if /config/projection does not exist yet
+  useEffect(() => {
+    if (bootstrapCheckedRef.current) return;
+    bootstrapCheckedRef.current = true;
+
+    async function ensureInitialDatabase() {
+      try {
+        const configRef = doc(db, 'config', 'projection');
+        const snap = await getDocFromServer(configRef);
+        if (snap.exists()) return;
+
+        const seed = createEverestSeedData();
+        const setupBatch = writeBatch(db);
+        setupBatch.set(
+          configRef,
+          sanitizeProjectionDoc(seed.settings, seed.reactionCount, {
+            navSeq: 0,
+            navDirection: 'next',
+          })
+        );
+        for (const album of seed.albums) {
+          setupBatch.set(doc(db, 'albums', album.id), album);
+        }
+        await setupBatch.commit();
+
+        const itemsBatch = writeBatch(db);
+        for (const item of seed.items) {
+          itemsBatch.set(doc(db, 'items', item.id), sanitizeMediaItemDoc(item));
+        }
+        await itemsBatch.commit();
+      } catch (err) {
+        console.error('Error initializing Firestore database:', err);
+      }
     }
+
+    ensureInitialDatabase();
   }, []);
 
+  // 2. Real-time listener: /config/projection
   useEffect(() => {
-    fetchInitialState();
+    const configRef = doc(db, 'config', 'projection');
+    const unsub = onSnapshot(
+      configRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          const nextSettings: ProjectionSettings = {
+            ...DEFAULT_PROJECTION_SETTINGS,
+            eventName: data.eventName ?? DEFAULT_PROJECTION_SETTINGS.eventName,
+            eventSubtitle: data.eventSubtitle ?? DEFAULT_PROJECTION_SETTINGS.eventSubtitle,
+            activeAlbumId: data.activeAlbumId ?? DEFAULT_PROJECTION_SETTINGS.activeAlbumId,
+            rhythm: data.rhythm ?? DEFAULT_PROJECTION_SETTINGS.rhythm,
+            collageCount: Number(data.collageCount ?? DEFAULT_PROJECTION_SETTINGS.collageCount),
+            mediaOrientation:
+              data.mediaOrientation ?? DEFAULT_PROJECTION_SETTINGS.mediaOrientation,
+            transition: data.transition ?? DEFAULT_PROJECTION_SETTINGS.transition,
+            background: data.background ?? DEFAULT_PROJECTION_SETTINGS.background,
+            backgroundVideoUrl: data.backgroundVideoUrl ?? '',
+            backgroundVideoDim: Number(
+              data.backgroundVideoDim ?? DEFAULT_PROJECTION_SETTINGS.backgroundVideoDim
+            ),
+            ambientEffect: data.ambientEffect ?? DEFAULT_PROJECTION_SETTINGS.ambientEffect,
+            intervalSeconds: Number(
+              data.intervalSeconds ?? DEFAULT_PROJECTION_SETTINGS.intervalSeconds
+            ),
+            isPaused: Boolean(data.isPaused),
+            moderationMode: data.moderationMode ?? 'auto',
+            showQrOverlay: data.showQrOverlay !== false,
+            showEvaristoHost: data.showEvaristoHost !== false,
+            showThumbnailRain: data.showThumbnailRain !== false,
+            showMessageRibbon: data.showMessageRibbon !== false,
+            spotlightItemId: data.spotlightItemId ?? null,
+          };
 
-    let active = true;
-    let attempts = 0;
-
-    function connectWs() {
-      if (!active) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws`;
-      const ws = new WebSocket(wsUrl);
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        if (!active) return;
-        attempts = 0;
-        setWsConnected(true);
-      };
-
-      ws.onmessage = (event) => {
-        if (!active) return;
-        try {
-          const msg = JSON.parse(event.data) as ServerWsMessage;
-          switch (msg.type) {
-            case 'sync':
-              setState(msg.payload);
-              setLoading(false);
-              break;
-            case 'item:created':
-              setState((prev) => ({
-                ...prev,
-                items: upsertItemIdempotent(prev.items, msg.payload),
-              }));
-              break;
-            case 'item:updated':
-              setState((prev) => ({
-                ...prev,
-                items: upsertItemIdempotent(prev.items, msg.payload),
-              }));
-              break;
-            case 'item:deleted':
-              setState((prev) => ({
-                ...prev,
-                items: prev.items.filter((i) => i.id !== msg.payload.id),
-              }));
-              break;
-            case 'album:created':
-              setState((prev) => {
-                if (prev.albums.some((a) => a.id === msg.payload.id)) return prev;
-                return { ...prev, albums: [...prev.albums, msg.payload] };
-              });
-              break;
-            case 'album:deleted':
-              setState((prev) => ({
-                ...prev,
-                albums: prev.albums.filter((a) => a.id !== msg.payload.id),
-              }));
-              break;
-            case 'settings:updated':
-              setState((prev) => ({ ...prev, settings: msg.payload }));
-              break;
-            case 'reaction:burst':
-              setState((prev) => ({ ...prev, reactionCount: msg.payload.reactionCount }));
-              pushReaction(msg.payload.reaction);
-              break;
-            case 'projection:navigate':
-              setNavigateSignal((prev) => ({
-                direction: msg.payload.direction,
-                seq: prev.seq + 1,
-              }));
-              break;
-            case 'clients:count':
-              setState((prev) => ({
-                ...prev,
-                connectedClients: msg.payload.connectedClients,
-              }));
-              break;
+          const remoteSeq = typeof data.navSeq === 'number' ? data.navSeq : 0;
+          if (remoteSeq > navSeqRef.current) {
+            navSeqRef.current = remoteSeq;
+            setNavigateSignal({
+              direction: data.navDirection === 'prev' ? 'prev' : 'next',
+              seq: remoteSeq,
+            });
           }
-        } catch {
-          // Ignore invalid payloads
+
+          setState((prev) => ({
+            ...prev,
+            settings: nextSettings,
+            reactionCount:
+              typeof data.reactionCount === 'number' ? data.reactionCount : prev.reactionCount,
+          }));
         }
-      };
+        setLoading(false);
+        setError(null);
+      },
+      (err) => {
+        setLoading(false);
+        setError(err.message);
+        console.error('Firestore config listener error:', err);
+      }
+    );
 
-      ws.onclose = () => {
-        if (!active) return;
-        setWsConnected(false);
-        const delay = Math.min(5000, 700 * Math.pow(1.6, attempts));
-        attempts += 1;
-        reconnectTimerRef.current = window.setTimeout(connectWs, delay);
-      };
-    }
+    return () => unsub();
+  }, []);
 
-    connectWs();
+  // 3. Real-time listener: /albums
+  useEffect(() => {
+    const albumsQuery = query(
+      collection(db, 'albums'),
+      where('kind', 'in', ['live', 'curated', 'sponsors']),
+      limit(30)
+    );
+    const unsub = onSnapshot(
+      albumsQuery,
+      (snap) => {
+        if (!snap.empty) {
+          const list = snap.docs
+            .map((d) => d.data() as Album)
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          setState((prev) => ({ ...prev, albums: list }));
+        }
+      },
+      (err) => {
+        console.error('Firestore albums listener error:', err);
+      }
+    );
+    return () => unsub();
+  }, []);
 
+  // 4. Real-time listener: /items (bounded query matching security rules)
+  useEffect(() => {
+    const itemsQuery = query(
+      collection(db, 'items'),
+      where('status', 'in', ['approved', 'pending', 'rejected']),
+      limit(120)
+    );
+    const unsub = onSnapshot(
+      itemsQuery,
+      (snap) => {
+        if (!snap.empty) {
+          const list = snap.docs
+            .map((d) => d.data() as MediaItem)
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+          setState((prev) => ({ ...prev, items: list }));
+        }
+      },
+      (err) => {
+        console.error('Firestore items listener error:', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  // 5. Real-time listener: /reactions
+  useEffect(() => {
+    const reactionsQuery = query(
+      collection(db, 'reactions'),
+      where('createdAt', '>', 0),
+      orderBy('createdAt', 'desc'),
+      limit(12)
+    );
+
+    const unsub = onSnapshot(
+      reactionsQuery,
+      (snap) => {
+        if (!reactionsInitializedRef.current) {
+          snap.docs.forEach((d) => seenReactionsRef.current.add(d.id));
+          reactionsInitializedRef.current = true;
+          return;
+        }
+        snap.docChanges().forEach((change) => {
+          if (change.type === 'added' && !seenReactionsRef.current.has(change.doc.id)) {
+            seenReactionsRef.current.add(change.doc.id);
+            const rx = change.doc.data() as LiveReaction;
+            pushReaction(rx);
+          }
+        });
+      },
+      (err) => {
+        console.error('Firestore reactions listener error:', err);
+      }
+    );
+
+    return () => unsub();
+  }, [pushReaction]);
+
+  // Lightweight WebSocket purely for live connected-device count
+  useEffect(() => {
+    let active = true;
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    ws.onmessage = (ev) => {
+      if (!active) return;
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg?.type === 'clients:count' && typeof msg.payload?.connectedClients === 'number') {
+          setState((prev) => ({ ...prev, connectedClients: msg.payload.connectedClients }));
+        }
+      } catch {
+        // ignore
+      }
+    };
     return () => {
       active = false;
-      if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
-      if (wsRef.current) wsRef.current.close();
+      ws.close();
     };
-  }, [fetchInitialState, pushReaction]);
-
-  const updateSettings = useCallback(async (patch: Partial<ProjectionSettings>) => {
-    setState((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
-    const res = await fetch('/api/settings', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) {
-      const updated: ProjectionSettings = await res.json();
-      setState((prev) => ({ ...prev, settings: updated }));
-    }
   }, []);
+
+  const updateSettings = useCallback(
+    async (patch: Partial<ProjectionSettings>) => {
+      const nextSettings: ProjectionSettings = {
+        ...stateRef.current.settings,
+        ...patch,
+      };
+      setState((prev) => ({ ...prev, settings: nextSettings }));
+
+      const configRef = doc(db, 'config', 'projection');
+      const payload = sanitizeProjectionDoc(nextSettings, stateRef.current.reactionCount, {
+        navSeq: navSeqRef.current,
+        navDirection: navigateSignal.direction,
+      });
+
+      try {
+        await setDoc(configRef, payload);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, 'config/projection');
+      }
+    },
+    [navigateSignal.direction]
+  );
 
   const uploadVideoFile = useCallback(
     async (file: File, kind: 'background' | 'clip' = 'clip'): Promise<string> => {
@@ -206,6 +373,19 @@ export function useEventRealtime() {
     []
   );
 
+  const uploadImageDataUrl = useCallback(async (imageDataUrl: string): Promise<string> => {
+    const res = await fetch('/api/upload-image', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageDataUrl }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'No se pudo guardar la imagen.');
+    }
+    return data.imageUrl as string;
+  }, []);
+
   const submitItem = useCallback(
     async (payload: {
       author: string;
@@ -215,132 +395,219 @@ export function useEventRealtime() {
       albumId: string;
       forceApprove?: boolean;
     }): Promise<MediaItem> => {
-      const res = await fetch('/api/items', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'No se pudo enviar tu publicación.');
+      const cleanAuthor = payload.author.trim().slice(0, 42);
+      const cleanMessage = payload.message.trim().slice(0, 220);
+      if (!cleanAuthor) throw new Error('Ingresá tu nombre o apodo.');
+
+      let imageUrl: string | undefined;
+      if (payload.imageDataUrl && payload.imageDataUrl.startsWith('data:image/')) {
+        imageUrl = await uploadImageDataUrl(payload.imageDataUrl);
       }
+
+      const videoUrl = payload.videoUrl?.trim() || undefined;
+      if (!imageUrl && !videoUrl && !cleanMessage) {
+        throw new Error('Subí una foto, un video o escribí un mensaje.');
+      }
+
+      const targetAlbumId = stateRef.current.albums.some((a) => a.id === payload.albumId)
+        ? payload.albumId
+        : stateRef.current.albums[0]?.id || 'album-envivo';
+
+      const status: ModerationStatus =
+        payload.forceApprove || stateRef.current.settings.moderationMode === 'auto'
+          ? 'approved'
+          : 'pending';
+
+      const newItem: MediaItem = {
+        id: makeId('item'),
+        albumId: targetAlbumId,
+        type: videoUrl ? 'video' : imageUrl ? 'photo' : 'message',
+        ...(imageUrl ? { imageUrl } : {}),
+        ...(videoUrl ? { videoUrl } : {}),
+        author: cleanAuthor,
+        message: cleanMessage,
+        status,
+        createdAt: new Date().toISOString(),
+        likes: 0,
+      };
+
+      try {
+        await setDoc(doc(db, 'items', newItem.id), sanitizeMediaItemDoc(newItem));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `items/${newItem.id}`);
+      }
+
       setState((prev) => ({
         ...prev,
-        items: upsertItemIdempotent(prev.items, data),
+        items: upsertItemIdempotent(prev.items, newItem),
       }));
-      return data as MediaItem;
+
+      return newItem;
     },
-    []
+    [uploadImageDataUrl]
   );
 
-  const moderateItem = useCallback(async (id: string, status: ModerationStatus) => {
-    const res = await fetch(`/api/items/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) {
-      const updated: MediaItem = await res.json();
+  const moderateItem = useCallback(
+    async (id: string, status: ModerationStatus) => {
+      const current = stateRef.current.items.find((i) => i.id === id);
+      if (!current) return;
+
+      const updated: MediaItem = { ...current, status };
       setState((prev) => ({
         ...prev,
         items: upsertItemIdempotent(prev.items, updated),
       }));
-    }
-  }, []);
+
+      try {
+        await updateDoc(doc(db, 'items', id), { status });
+        if (stateRef.current.settings.spotlightItemId === id && status !== 'approved') {
+          await updateSettings({ spotlightItemId: null });
+        }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `items/${id}`);
+      }
+    },
+    [updateSettings]
+  );
 
   const likeItem = useCallback(async (id: string) => {
-    const res = await fetch(`/api/items/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ incrementLike: true }),
-    });
-    if (res.ok) {
-      const updated: MediaItem = await res.json();
-      setState((prev) => ({
-        ...prev,
-        items: upsertItemIdempotent(prev.items, updated),
-      }));
+    setState((prev) => ({
+      ...prev,
+      items: prev.items.map((i) => (i.id === id ? { ...i, likes: (i.likes || 0) + 1 } : i)),
+    }));
+
+    try {
+      await updateDoc(doc(db, 'items', id), { likes: increment(1) });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `items/${id}`);
     }
   }, []);
 
   const moveItemAlbum = useCallback(async (id: string, albumId: string) => {
-    const res = await fetch(`/api/items/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ albumId }),
-    });
-    if (res.ok) {
-      const updated: MediaItem = await res.json();
-      setState((prev) => ({
-        ...prev,
-        items: upsertItemIdempotent(prev.items, updated),
-      }));
+    setState((prev) => ({
+      ...prev,
+      items: prev.items.map((i) => (i.id === id ? { ...i, albumId } : i)),
+    }));
+
+    try {
+      await updateDoc(doc(db, 'items', id), { albumId });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `items/${id}`);
     }
   }, []);
 
-  const deleteItem = useCallback(async (id: string) => {
-    const res = await fetch(`/api/items/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
-    if (res.ok) {
+  const deleteItem = useCallback(
+    async (id: string) => {
       setState((prev) => ({
         ...prev,
         items: prev.items.filter((i) => i.id !== id),
       }));
-    }
-  }, []);
+
+      try {
+        await deleteDoc(doc(db, 'items', id));
+        if (stateRef.current.settings.spotlightItemId === id) {
+          await updateSettings({ spotlightItemId: null });
+        }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `items/${id}`);
+      }
+    },
+    [updateSettings]
+  );
 
   const createAlbum = useCallback(
     async (name: string, description: string, kind: AlbumKind = 'curated'): Promise<Album> => {
-      const res = await fetch('/api/albums', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, description, kind }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'No se pudo crear el álbum.');
-      setState((prev) =>
-        prev.albums.some((a) => a.id === data.id)
-          ? prev
-          : { ...prev, albums: [...prev.albums, data] }
-      );
-      return data as Album;
+      const cleanName = name.trim().slice(0, 48);
+      if (!cleanName) throw new Error('Ingresá un nombre para el álbum.');
+      const album: Album = {
+        id: makeId('album'),
+        name: cleanName,
+        description: description.trim().slice(0, 140) || 'Álbum personalizado del evento Everest.',
+        kind,
+        createdAt: new Date().toISOString(),
+      };
+
+      setState((prev) => ({ ...prev, albums: [...prev.albums, album] }));
+
+      try {
+        await setDoc(doc(db, 'albums', album.id), album);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `albums/${album.id}`);
+      }
+      return album;
     },
     []
   );
 
-  const deleteAlbum = useCallback(async (id: string) => {
-    const res = await fetch(`/api/albums/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
-    if (res.ok) {
+  const deleteAlbum = useCallback(
+    async (id: string) => {
+      if (id === 'album-envivo') return;
+
       setState((prev) => ({
         ...prev,
         albums: prev.albums.filter((a) => a.id !== id),
       }));
-    }
-  }, []);
 
-  const sendReaction = useCallback(async (emoji: string, author?: string) => {
-    await fetch('/api/reactions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ emoji, author }),
-    });
-  }, []);
+      try {
+        await deleteDoc(doc(db, 'albums', id));
+        if (stateRef.current.settings.activeAlbumId === id) {
+          await updateSettings({ activeAlbumId: 'album-envivo' });
+        }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `albums/${id}`);
+      }
+    },
+    [updateSettings]
+  );
+
+  const sendReaction = useCallback(
+    async (emoji: string, author?: string) => {
+      const validEmoji = ALLOWED_EMOJIS.includes(emoji) ? emoji : '👏';
+      const reaction: LiveReaction = {
+        id: makeId('rx'),
+        emoji: validEmoji,
+        ...(author?.trim() ? { author: author.trim().slice(0, 28) } : {}),
+        x: 10 + Math.round(Math.random() * 80),
+        createdAt: Date.now(),
+      };
+
+      seenReactionsRef.current.add(reaction.id);
+      pushReaction(reaction);
+      setState((prev) => ({ ...prev, reactionCount: prev.reactionCount + 1 }));
+
+      try {
+        await setDoc(doc(db, 'reactions', reaction.id), reaction);
+        await updateDoc(doc(db, 'config', 'projection'), {
+          reactionCount: increment(1),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `reactions/${reaction.id}`);
+      }
+    },
+    [pushReaction]
+  );
 
   const navigateProjection = useCallback(async (direction: 'next' | 'prev') => {
-    await fetch('/api/projection/navigate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ direction }),
-    });
+    const nextSeq = navSeqRef.current + 1;
+    navSeqRef.current = nextSeq;
+    setNavigateSignal({ direction, seq: nextSeq });
+
+    try {
+      await setDoc(
+        doc(db, 'config', 'projection'),
+        sanitizeProjectionDoc(stateRef.current.settings, stateRef.current.reactionCount, {
+          navSeq: nextSeq,
+          navDirection: direction,
+        })
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, 'config/projection');
+    }
   }, []);
 
   return {
     state,
     loading,
-    wsConnected,
     error,
     reactions,
     navigateSignal,

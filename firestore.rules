@@ -1,0 +1,157 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSafeMediaUrl(url) {
+      return url is string && url.size() >= 1 && url.size() <= 500
+        && url.matches('^(/uploads/|/src/assets/|/assets/|https://).*$');
+    }
+
+    // --- Validation Blueprints (Synchronized with firebase-blueprint.json) ---
+    function isValidProjectionConfig(data) {
+      return data.keys().hasAll([
+          'eventName', 'eventSubtitle', 'activeAlbumId', 'rhythm',
+          'collageCount', 'mediaOrientation', 'transition', 'background',
+          'backgroundVideoUrl', 'backgroundVideoDim', 'ambientEffect',
+          'intervalSeconds', 'isPaused', 'moderationMode', 'showQrOverlay',
+          'showEvaristoHost', 'showThumbnailRain', 'showMessageRibbon',
+          'spotlightItemId', 'reactionCount'
+        ])
+        && data.keys().hasOnly([
+          'eventName', 'eventSubtitle', 'activeAlbumId', 'rhythm',
+          'collageCount', 'mediaOrientation', 'transition', 'background',
+          'backgroundVideoUrl', 'backgroundVideoDim', 'ambientEffect',
+          'intervalSeconds', 'isPaused', 'moderationMode', 'showQrOverlay',
+          'showEvaristoHost', 'showThumbnailRain', 'showMessageRibbon',
+          'spotlightItemId', 'reactionCount', 'navSeq', 'navDirection', 'updatedAt'
+        ])
+        && data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 64
+        && data.eventSubtitle is string && data.eventSubtitle.size() <= 96
+        && data.activeAlbumId is string && isValidId(data.activeAlbumId)
+        && data.rhythm in ['all', 'latest', 'recent5', 'collage']
+        && data.collageCount is int && data.collageCount >= 1 && data.collageCount <= 6
+        && data.mediaOrientation in ['vertical', 'horizontal']
+        && data.transition in ['fade', 'slide', 'zoom', 'carousel', 'polaroid', 'flip']
+        && data.background in ['cumbre', 'gala', 'nieve', 'aura', 'video']
+        && data.backgroundVideoUrl is string
+        && (data.backgroundVideoUrl == '' || isSafeMediaUrl(data.backgroundVideoUrl))
+        && data.backgroundVideoDim is number && data.backgroundVideoDim >= 0.15 && data.backgroundVideoDim <= 0.85
+        && data.ambientEffect in ['snow', 'goldSparkles', 'aurora', 'confetti', 'none']
+        && data.intervalSeconds is int && data.intervalSeconds >= 3 && data.intervalSeconds <= 20
+        && data.isPaused is bool
+        && data.moderationMode in ['auto', 'manual']
+        && data.showQrOverlay is bool
+        && data.showEvaristoHost is bool
+        && data.showThumbnailRain is bool
+        && data.showMessageRibbon is bool
+        && (data.spotlightItemId == null || (data.spotlightItemId is string && data.spotlightItemId.size() <= 128))
+        && data.reactionCount is int && data.reactionCount >= 0
+        && (!('navSeq' in data) || (data.navSeq is int && data.navSeq >= 0))
+        && (!('navDirection' in data) || data.navDirection in ['next', 'prev'])
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
+    }
+
+    function isValidAlbum(data, albumId) {
+      return data.keys().hasAll(['id', 'name', 'description', 'kind', 'createdAt'])
+        && data.keys().hasOnly(['id', 'name', 'description', 'kind', 'createdAt'])
+        && data.id == albumId
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 48
+        && data.description is string && data.description.size() <= 140
+        && data.kind in ['live', 'curated', 'sponsors']
+        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40;
+    }
+
+    function isValidMediaItem(data, itemId) {
+      return data.keys().hasAll(['id', 'albumId', 'type', 'author', 'message', 'status', 'createdAt', 'likes'])
+        && data.keys().hasOnly(['id', 'albumId', 'type', 'imageUrl', 'videoUrl', 'author', 'message', 'status', 'createdAt', 'likes', 'featured'])
+        && data.id == itemId
+        && isValidId(data.id)
+        && isValidId(data.albumId)
+        && data.type in ['photo', 'video', 'message']
+        && (!('imageUrl' in data) || isSafeMediaUrl(data.imageUrl))
+        && (!('videoUrl' in data) || isSafeMediaUrl(data.videoUrl))
+        && (data.type != 'photo' || ('imageUrl' in data && isSafeMediaUrl(data.imageUrl)))
+        && (data.type != 'video' || ('videoUrl' in data && isSafeMediaUrl(data.videoUrl)))
+        && (data.type != 'message' || (data.message is string && data.message.size() >= 1))
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 42
+        && data.message is string && data.message.size() <= 220
+        && data.status in ['approved', 'pending', 'rejected']
+        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40
+        && data.likes is int && data.likes >= 0
+        && (!('featured' in data) || data.featured is bool);
+    }
+
+    function isValidReaction(data, reactionId) {
+      return data.keys().hasAll(['id', 'emoji', 'x', 'createdAt'])
+        && data.keys().hasOnly(['id', 'emoji', 'author', 'x', 'createdAt'])
+        && data.id == reactionId
+        && isValidId(data.id)
+        && data.emoji in ['👏', '🔥', '❤️', '🎉', '🏔️', '🥂', '⭐', '🙌']
+        && (!('author' in data) || (data.author is string && data.author.size() <= 28))
+        && data.x is int && data.x >= 5 && data.x <= 95
+        && data.createdAt is int && data.createdAt > 0;
+    }
+
+    // --- Collection: /config/{configId} ---
+    match /config/{configId} {
+      allow get: if configId == 'projection';
+      allow list: if false;
+      allow create: if configId == 'projection' && isValidProjectionConfig(incoming());
+      allow update: if configId == 'projection' && isValidProjectionConfig(incoming());
+      allow delete: if false;
+    }
+
+    // --- Collection: /albums/{albumId} ---
+    match /albums/{albumId} {
+      allow get: if isValidId(albumId);
+      allow list: if resource.data.kind in ['live', 'curated', 'sponsors'];
+      allow create: if isValidId(albumId) && isValidAlbum(incoming(), albumId);
+      allow update: if isValidId(albumId) && isValidAlbum(incoming(), albumId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(albumId) && albumId != 'album-envivo';
+    }
+
+    // --- Collection: /items/{itemId} ---
+    match /items/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if resource.data.status in ['approved', 'pending', 'rejected'];
+      allow create: if isValidId(itemId)
+        && isValidMediaItem(incoming(), itemId)
+        && exists(/databases/$(database)/documents/albums/$(incoming().albumId));
+      allow update: if isValidId(itemId) && isValidMediaItem(incoming(), itemId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(itemId);
+    }
+
+    // --- Collection: /reactions/{reactionId} ---
+    match /reactions/{reactionId} {
+      allow get: if isValidId(reactionId);
+      allow list: if resource.data.createdAt > 0;
+      allow create: if isValidId(reactionId) && isValidReaction(incoming(), reactionId);
+      allow update: if false;
+      allow delete: if isValidId(reactionId);
+    }
+  }
+}

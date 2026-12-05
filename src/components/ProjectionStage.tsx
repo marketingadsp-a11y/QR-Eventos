@@ -21,14 +21,17 @@ import type {
 import type { NavigateSignal } from '../hooks/useEventRealtime';
 import {
   formatRelativeTimeEs,
+  getCarousel3DSlotTransform,
   getCollageGridSpec,
   getCollagePageItems,
   getNextSlideIndex,
+  getPolaroidTiltDeg,
   parseBackgroundVideoSource,
-  selectProjectionPlaylist,
+  selectProjectionCommentStream,
+  selectProjectionVisualPlaylist,
 } from '../utils/projectionLogic';
-import { QrCodeDisplay } from './QrCodeDisplay';
 import { AmbientEffectsLayer } from './AmbientEffectsLayer';
+import { LiveComments3DColumn } from './LiveComments3DColumn';
 
 const EVEREST_LOGO = '/assets/aistudio/everest-correo-2_3d65918a.png';
 const EVARISTO_IMG = '/assets/aistudio/descarga__2__4357d661.jpeg';
@@ -63,16 +66,25 @@ export function ProjectionStage({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [slideIndex, setSlideIndex] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
+  const [transitionReplaySeq, setTransitionReplaySeq] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [audioActive, setAudioActive] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const audioStreamRef = useRef<MediaStream | null>(null);
   const audioRafRef = useRef<number | null>(null);
   const lastSeqRef = useRef(navigateSignal.seq);
+  const prevTransitionRef = useRef(settings.transition);
 
+  // Left 3/4 stage shows ONLY photos & videos so text comments shine exclusively in the Right 1/4 3D bubble stream
   const playlist = useMemo(
-    () => selectProjectionPlaylist(items, settings),
+    () => selectProjectionVisualPlaylist(items, settings),
     [items, settings]
+  );
+
+  // Right 1/4 stage shows live approved text comments & captions as fluid 3D chat bubbles
+  const liveComments = useMemo(
+    () => selectProjectionCommentStream(items, settings.activeAlbumId),
+    [items, settings.activeAlbumId]
   );
 
   const isCollage = settings.rhythm === 'collage' && !settings.spotlightItemId;
@@ -107,18 +119,19 @@ export function ProjectionStage({
     [items]
   );
 
-  const recentMessages = useMemo(
-    () =>
-      items
-        .filter((i) => i.status === 'approved' && i.message.trim().length > 0)
-        .slice(0, 12),
-    [items]
-  );
-
   const activeAlbumName = useMemo(() => {
     if (settings.activeAlbumId === 'all') return 'Todos los álbumes';
     return albums.find((a) => a.id === settings.activeAlbumId)?.name || 'En Vivo';
   }, [albums, settings.activeAlbumId]);
+
+  // Replay animation immediately when switching transition style so user sees the 3D effect right away
+  useEffect(() => {
+    if (prevTransitionRef.current !== settings.transition) {
+      prevTransitionRef.current = settings.transition;
+      setDirection(1);
+      setTransitionReplaySeq((s) => s + 1);
+    }
+  }, [settings.transition]);
 
   useEffect(() => {
     if (effectiveStepCount === 0) {
@@ -135,6 +148,7 @@ export function ProjectionStage({
       setSlideIndex((prev) =>
         getNextSlideIndex(prev, effectiveStepCount, navigateSignal.direction)
       );
+      setTransitionReplaySeq((s) => s + 1);
     }
   }, [navigateSignal, effectiveStepCount]);
 
@@ -237,6 +251,7 @@ export function ProjectionStage({
   const currentItem = playlist[slideIndex] || playlist[0] || null;
   const isLightTheme = settings.background === 'nieve';
   const isVertical = settings.mediaOrientation === 'vertical';
+  const transition = settings.transition;
 
   const prevItem =
     playlist.length > 1
@@ -264,47 +279,242 @@ export function ProjectionStage({
     });
   }, [settings.showThumbnailRain, approvedPhotos, compact, isVertical]);
 
-  const slideVariants = useMemo(() => {
-    switch (settings.transition) {
-      case 'slide':
-        return {
-          initial: { opacity: 0, x: direction > 0 ? 120 : -120, rotateY: direction > 0 ? -8 : 8 },
-          animate: { opacity: 1, x: 0, rotateY: 0 },
-          exit: { opacity: 0, x: direction > 0 ? -120 : 120, rotateY: direction > 0 ? 8 : -8 },
-        };
-      case 'zoom':
-        return {
-          initial: { opacity: 0, scale: 0.9 },
-          animate: { opacity: 1, scale: 1 },
-          exit: { opacity: 0, scale: 1.08 },
-        };
+  // Distinct, genuine 3D motion presets for Single focus mode
+  const singleMotion = useMemo(() => {
+    const dir = direction;
+    switch (transition) {
       case 'carousel':
         return {
-          initial: { opacity: 0, x: direction > 0 ? 90 : -90, scale: 0.92 },
-          animate: { opacity: 1, x: 0, scale: 1 },
-          exit: { opacity: 0, x: direction > 0 ? -90 : 90, scale: 0.92 },
-        };
-      case 'polaroid':
-        return {
-          initial: { opacity: 0, y: -48, scale: 0.88, rotate: direction > 0 ? -5 : 5 },
-          animate: { opacity: 1, y: 0, scale: 1, rotate: direction > 0 ? -1 : 1 },
-          exit: { opacity: 0, y: 40, scale: 0.92, rotate: direction > 0 ? 4 : -4 },
+          initial: {
+            opacity: 0,
+            x: dir * (compact ? 110 : 280),
+            rotateY: dir * -44,
+            scale: 0.72,
+            z: -140,
+          },
+          animate: {
+            opacity: 1,
+            x: 0,
+            rotateY: 0,
+            scale: 1,
+            z: 36,
+          },
+          exit: {
+            opacity: 0,
+            x: dir * (compact ? -110 : -280),
+            rotateY: dir * 44,
+            scale: 0.72,
+            z: -140,
+          },
+          transition: { duration: 0.72, ease: [0.22, 1, 0.36, 1] as const },
         };
       case 'flip':
         return {
-          initial: { opacity: 0, rotateY: direction > 0 ? 75 : -75, scale: 0.92 },
-          animate: { opacity: 1, rotateY: 0, scale: 1 },
-          exit: { opacity: 0, rotateY: direction > 0 ? -75 : 75, scale: 0.92 },
+          initial: {
+            opacity: 0,
+            rotateY: dir * -170,
+            scale: 0.82,
+          },
+          animate: {
+            opacity: 1,
+            rotateY: 0,
+            scale: 1,
+          },
+          exit: {
+            opacity: 0,
+            rotateY: dir * 170,
+            scale: 0.82,
+          },
+          transition: { duration: 0.82, ease: [0.22, 1, 0.36, 1] as const },
+        };
+      case 'polaroid': {
+        const tilt = dir > 0 ? -3.6 : 3.6;
+        return {
+          initial: {
+            opacity: 0,
+            y: compact ? -70 : -180,
+            scale: 0.76,
+            rotate: tilt * 3.2,
+          },
+          animate: {
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            rotate: tilt,
+          },
+          exit: {
+            opacity: 0,
+            y: compact ? 60 : 150,
+            scale: 0.84,
+            rotate: -tilt * 2.4,
+          },
+          transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] as const },
+        };
+      }
+      case 'slide':
+        return {
+          initial: { opacity: 0, x: dir * (compact ? 140 : 340) },
+          animate: { opacity: 1, x: 0 },
+          exit: { opacity: 0, x: dir * (compact ? -140 : -340) },
+          transition: { duration: 0.56, ease: [0.22, 1, 0.36, 1] as const },
+        };
+      case 'zoom':
+        return {
+          initial: { opacity: 0, scale: 0.62 },
+          animate: { opacity: 1, scale: 1 },
+          exit: { opacity: 0, scale: 1.2 },
+          transition: { duration: 0.65, ease: [0.16, 1, 0.3, 1] as const },
         };
       case 'fade':
       default:
         return {
-          initial: { opacity: 0, scale: 0.97 },
-          animate: { opacity: 1, scale: 1 },
-          exit: { opacity: 0, scale: 1.02 },
+          initial: { opacity: 0 },
+          animate: { opacity: 1 },
+          exit: { opacity: 0 },
+          transition: { duration: 0.68, ease: 'easeInOut' as const },
         };
     }
-  }, [settings.transition, direction]);
+  }, [transition, direction, compact]);
+
+  // Distinct per-card 3D / Polaroid / Flip / Slide / Zoom / Fade motion for Collage mode!
+  const getCollageCardMotion = (idx: number, total: number) => {
+    const dir = direction;
+    const stagger = idx * 0.085;
+
+    switch (transition) {
+      case 'carousel': {
+        const slot = getCarousel3DSlotTransform(idx, total);
+        return {
+          initial: {
+            opacity: 0,
+            x: dir * (compact ? 95 : 230),
+            rotateY: dir * -46,
+            scale: 0.68,
+            z: -120,
+          },
+          animate: {
+            opacity: slot.opacity,
+            x: 0,
+            rotateY: slot.rotateY,
+            scale: slot.scale,
+            z: slot.translateZ,
+          },
+          exit: {
+            opacity: 0,
+            x: dir * (compact ? -95 : -230),
+            rotateY: dir * 46,
+            scale: 0.68,
+            z: -120,
+          },
+          transition: {
+            duration: 0.72,
+            delay: stagger,
+            ease: [0.22, 1, 0.36, 1] as const,
+          },
+          zIndex: slot.zIndex,
+          isCenter: slot.isCenter,
+        };
+      }
+      case 'flip': {
+        // Subtle 3D book-page resting angle so even static frame looks unmistakably 3D-flipped
+        const restRotateY = total === 1 ? 0 : idx % 2 === 0 ? 7 : -7;
+        return {
+          initial: {
+            opacity: 0,
+            rotateY: dir * -175,
+            scale: 0.8,
+          },
+          animate: {
+            opacity: 1,
+            rotateY: restRotateY,
+            scale: 1,
+          },
+          exit: {
+            opacity: 0,
+            rotateY: dir * 175,
+            scale: 0.8,
+          },
+          transition: {
+            duration: 0.82,
+            delay: idx * 0.11,
+            ease: [0.22, 1, 0.36, 1] as const,
+          },
+          zIndex: 10 + idx,
+          isCenter: false,
+        };
+      }
+      case 'polaroid': {
+        const tilt = getPolaroidTiltDeg(idx) * (compact ? 0.85 : 1);
+        return {
+          initial: {
+            opacity: 0,
+            y: compact ? -65 : -160,
+            scale: 0.74,
+            rotate: tilt * 2.8,
+          },
+          animate: {
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            rotate: tilt,
+          },
+          exit: {
+            opacity: 0,
+            y: compact ? 55 : 130,
+            scale: 0.84,
+            rotate: -tilt * 2.2,
+          },
+          transition: {
+            duration: 0.68,
+            delay: idx * 0.09,
+            ease: [0.16, 1, 0.3, 1] as const,
+          },
+          zIndex: 10 + idx,
+          isCenter: false,
+        };
+      }
+      case 'slide':
+        return {
+          initial: { opacity: 0, x: dir * (compact ? 110 : 280) },
+          animate: { opacity: 1, x: 0 },
+          exit: { opacity: 0, x: dir * (compact ? -110 : -280) },
+          transition: {
+            duration: 0.54,
+            delay: idx * 0.06,
+            ease: [0.22, 1, 0.36, 1] as const,
+          },
+          zIndex: 10,
+          isCenter: false,
+        };
+      case 'zoom':
+        return {
+          initial: { opacity: 0, scale: 0.62 },
+          animate: { opacity: 1, scale: 1 },
+          exit: { opacity: 0, scale: 1.18 },
+          transition: {
+            duration: 0.62,
+            delay: idx * 0.07,
+            ease: [0.16, 1, 0.3, 1] as const,
+          },
+          zIndex: 10,
+          isCenter: false,
+        };
+      case 'fade':
+      default:
+        return {
+          initial: { opacity: 0 },
+          animate: { opacity: 1 },
+          exit: { opacity: 0 },
+          transition: {
+            duration: 0.65,
+            delay: idx * 0.05,
+            ease: 'easeInOut' as const,
+          },
+          zIndex: 10,
+          isCenter: false,
+        };
+    }
+  };
 
   const bgClasses: Record<ProjectionSettings['background'], string> = {
     cumbre: 'bg-[#071224] text-slate-100',
@@ -340,12 +550,96 @@ export function ProjectionStage({
     return null;
   };
 
+  const renderPolaroidCardContent = (item: MediaItem, isSingle: boolean) => (
+    <>
+      {/* Subtle gold tape strip at top center of physical Polaroid print */}
+      {!compact && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-1 left-1/2 z-20 h-3.5 w-14 -translate-x-1/2 rounded-sm bg-[#EAB308]/55 shadow-sm backdrop-blur-xs"
+        />
+      )}
+      {item.type === 'photo' || item.type === 'video' ? (
+        <div className="flex h-full w-full flex-col">
+          <div className="relative flex-1 overflow-hidden rounded-sm bg-slate-900">
+            {renderMediaVisual(item, false)}
+          </div>
+          {/* Authentic wide Polaroid white paper caption margin BELOW photo */}
+          <div
+            className={`shrink-0 bg-[#FAFAFA] text-left text-[#0A1628] ${
+              compact
+                ? 'px-1.5 pt-1.5 pb-1'
+                : isSingle
+                ? 'px-3 pt-3.5 pb-2.5'
+                : collageCount >= 5
+                ? 'px-2 pt-2 pb-1'
+                : 'px-2.5 pt-3 pb-1.5'
+            }`}
+          >
+            <p
+              className={`font-serif-display truncate font-semibold text-[#0A1628] ${
+                compact
+                  ? 'text-[8px]'
+                  : isSingle
+                  ? 'text-base'
+                  : collageCount >= 5
+                  ? 'text-xs'
+                  : 'text-sm'
+              }`}
+            >
+              {item.author}
+            </p>
+            {item.message && !compact && (
+              <p
+                className={`mt-0.5 line-clamp-2 text-slate-600 ${
+                  isSingle ? 'text-xs' : 'text-[11px]'
+                }`}
+              >
+                {item.message}
+              </p>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div
+          className={`flex h-full w-full flex-col justify-between rounded-sm bg-[#FFFDF7] text-[#0A1628] ${
+            compact ? 'p-2' : 'p-5'
+          }`}
+        >
+          <span
+            className={`font-semibold text-[#B45309] ${compact ? 'text-[8px]' : 'text-xs'}`}
+          >
+            Dedicatoria Everest
+          </span>
+          <p
+            className={`font-serif-display leading-snug text-[#0A1628] ${
+              compact ? 'text-[10px] line-clamp-3' : isSingle ? 'text-2xl lg:text-3xl' : 'text-base lg:text-lg line-clamp-5'
+            }`}
+          >
+            “{item.message}”
+          </p>
+          <p
+            className={`truncate border-t border-slate-200 pt-2 font-serif-display font-semibold text-[#0A1628] ${
+              compact ? 'text-[9px]' : 'text-xs'
+            }`}
+          >
+            — {item.author}
+          </p>
+        </div>
+      )}
+    </>
+  );
+
+  // Use 3D horizontal Coverflow flex arc for Carousel 3D when <= 3 items, or 3D perspective grid for 4-6 items
+  const isCarouselArcCollage = isCollage && transition === 'carousel' && collageItems.length <= 3;
+
   return (
     <div
       ref={containerRef}
       data-testid={compact ? 'projection-monitor' : 'projection-stage'}
       data-orientation={settings.mediaOrientation}
       data-rhythm={settings.rhythm}
+      data-transition={transition}
       data-collage-count={collageCount}
       className={`group relative flex flex-col overflow-hidden select-none ${
         compact ? 'aspect-video w-full rounded-xl border border-slate-800' : 'h-screen w-screen'
@@ -556,17 +850,31 @@ export function ProjectionStage({
         </div>
       </header>
 
-      {/* Center Projection Area */}
-      <main
-        className={`relative z-20 flex flex-1 items-center justify-center overflow-hidden ${
-          compact ? 'gap-3 p-3' : 'gap-8 px-8 py-6'
-        }`}
-      >
-        {/* Main Media Canvas */}
+      {/* Center Projection Area: Strict 3/4 Left Photos + 1/4 Right 3D Comment Bubbles */}
+      <main className="relative z-20 flex flex-1 min-h-0 w-full items-stretch overflow-hidden">
+        {/* Left 3/4 Main Photo & Video Canvas with true 3D Perspective */}
         <div
-          className="relative flex h-full min-w-0 flex-1 items-center justify-center"
-          style={{ perspective: '1200px' }}
+          data-testid="projection-photos-stage"
+          className={`relative flex h-full min-w-0 items-center justify-center ${
+            settings.showMessageRibbon ? 'w-3/4' : 'w-full'
+          } ${compact ? 'p-3' : 'px-8 py-6'}`}
+          style={{
+            perspective: transition === 'carousel' || transition === 'flip' ? '1150px' : '1400px',
+            perspectiveOrigin: '50% 50%',
+          }}
         >
+          {/* Subtle 3D Stage Floor Glow for Carousel 3D */}
+          {transition === 'carousel' && playlist.length > 0 && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-1 left-1/2 h-10 w-3/4 -translate-x-1/2 rounded-full blur-2xl"
+              style={{
+                background:
+                  'radial-gradient(ellipse at center, rgba(234,179,8,0.28) 0%, rgba(30,58,109,0.22) 55%, transparent 80%)',
+              }}
+            />
+          )}
+
           {playlist.length === 0 ? (
             <div
               className={`flex max-w-xl flex-col items-center text-center ${
@@ -597,57 +905,88 @@ export function ProjectionStage({
               </p>
             </div>
           ) : isCollage ? (
-            /* Dynamic Vertical / Horizontal Collage (1 to 6 items per screen) */
+            /* Dynamic Vertical / Horizontal Collage (1 to 6 items per screen) with TRUE 3D Transitions */
             <AnimatePresence mode="wait">
               <motion.div
-                key={`collage-page-${slideIndex}-${collageCount}-${settings.mediaOrientation}`}
-                initial={{ opacity: 0, y: 18, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -14, scale: 0.98 }}
-                transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                key={`collage-${slideIndex}-${collageCount}-${settings.mediaOrientation}-${transition}-${transitionReplaySeq}`}
+                initial={{ opacity: 0.99 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0.99 }}
+                transition={{ duration: 0.45 }}
                 data-testid="collage-grid"
-                className={`grid h-full w-full items-center justify-items-center ${
-                  collageSpec.maxWidthClass
-                } ${compact ? 'gap-2' : 'gap-4'}`}
+                className={
+                  isCarouselArcCollage
+                    ? `flex h-full w-full items-center justify-center ${
+                        compact ? 'gap-1.5 px-3' : 'gap-5 px-8'
+                      }`
+                    : `grid h-full w-full items-center justify-items-center ${
+                        collageSpec.maxWidthClass
+                      } ${compact ? 'gap-2' : transition === 'polaroid' ? 'gap-7 px-6 py-4' : 'gap-4'}`
+                }
                 style={{
-                  gridTemplateColumns: `repeat(${collageSpec.cols}, minmax(0, 1fr))`,
-                  gridTemplateRows: `repeat(${collageSpec.rows}, minmax(0, 1fr))`,
+                  transformStyle: 'preserve-3d',
+                  ...(isCarouselArcCollage
+                    ? {}
+                    : {
+                        gridTemplateColumns: `repeat(${collageSpec.cols}, minmax(0, 1fr))`,
+                        gridTemplateRows: `repeat(${collageSpec.rows}, minmax(0, 1fr))`,
+                      }),
                 }}
               >
                 {collageItems.map((item, idx) => {
-                  const polaroidTilt =
-                    settings.transition === 'polaroid'
-                      ? idx % 2 === 0
-                        ? -1.2
-                        : 1.2
-                      : 0;
+                  const cardMotion = getCollageCardMotion(idx, collageItems.length);
+                  const isPolaroid = transition === 'polaroid';
+                  const isCarousel = transition === 'carousel';
+                  const isFlip = transition === 'flip';
+
                   return (
                     <motion.article
-                      key={`${item.id}-${idx}`}
-                      initial={{ opacity: 0, scale: 0.92, y: 16, rotate: polaroidTilt * 1.8 }}
-                      animate={{ opacity: 1, scale: 1, y: 0, rotate: polaroidTilt }}
-                      transition={{
-                        duration: 0.45,
-                        delay: idx * 0.06,
-                        ease: [0.16, 1, 0.3, 1],
+                      key={`${item.id}-${idx}-${transition}-${transitionReplaySeq}`}
+                      initial={cardMotion.initial}
+                      animate={cardMotion.animate}
+                      exit={cardMotion.exit}
+                      transition={cardMotion.transition}
+                      data-testid="collage-card"
+                      style={{
+                        transformStyle: 'preserve-3d',
+                        backfaceVisibility: 'hidden',
+                        zIndex: cardMotion.zIndex,
                       }}
-                      className={`relative flex max-h-full w-full flex-col overflow-hidden shadow-2xl ${
-                        isVertical
+                      className={`relative flex max-h-full flex-col overflow-hidden ${
+                        isCarouselArcCollage
+                          ? isVertical
+                            ? 'h-[86%] max-w-[30%] aspect-[9/16] shrink-0'
+                            : 'h-[78%] w-[30%] shrink-0'
+                          : isPolaroid
+                          ? isVertical
+                            ? 'h-[92%] w-full'
+                            : 'h-[92%] w-full'
+                          : isVertical
                           ? collageCount >= 4 && collageCount <= 5
-                            ? 'aspect-[9/16]'
-                            : 'h-full'
-                          : 'h-full'
+                            ? 'aspect-[9/16] w-full'
+                            : 'h-full w-full'
+                          : 'h-full w-full'
                       } ${
-                        settings.transition === 'polaroid'
-                          ? 'rounded-xl border-4 border-white/95 bg-white text-[#0A1628] p-1.5 pb-2.5'
+                        isPolaroid
+                          ? compact
+                            ? 'rounded-sm bg-[#FAFAFA] p-1 pb-0.5 text-[#0A1628] shadow-[0_14px_30px_rgba(0,0,0,0.48)] ring-1 ring-black/10'
+                            : 'rounded-sm bg-[#FAFAFA] p-2.5 pb-1 text-[#0A1628] shadow-[0_24px_50px_rgba(0,0,0,0.62)] ring-1 ring-black/10'
+                          : isCarousel
+                          ? cardMotion.isCenter
+                            ? 'rounded-2xl border-2 border-[#EAB308]/80 bg-[#0A1628] shadow-[0_28px_65px_rgba(0,0,0,0.75)]'
+                            : 'rounded-2xl border border-white/25 bg-[#0A1628]/90 shadow-[0_20px_48px_rgba(0,0,0,0.62)]'
+                          : isFlip
+                          ? 'rounded-2xl border border-[#EAB308]/40 bg-[#0A1628] shadow-[0_26px_55px_rgba(0,0,0,0.68)]'
                           : isLightTheme
-                          ? 'rounded-2xl border border-slate-200 bg-white'
-                          : 'rounded-2xl border border-white/15 bg-[#0A1628]/92'
+                          ? 'rounded-2xl border border-slate-200 bg-white shadow-xl'
+                          : 'rounded-2xl border border-white/15 bg-[#0A1628]/92 shadow-2xl'
                       }`}
                     >
-                      {item.type === 'photo' || item.type === 'video' ? (
+                      {isPolaroid ? (
+                        renderPolaroidCardContent(item, false)
+                      ) : item.type === 'photo' || item.type === 'video' ? (
                         <div className="relative h-full w-full flex-1 overflow-hidden rounded-xl bg-black/40">
-                          {renderMediaVisual(item, settings.transition === 'zoom')}
+                          {renderMediaVisual(item, transition === 'zoom')}
                           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
                           <div
                             className={`absolute inset-x-0 bottom-0 text-white ${
@@ -675,7 +1014,7 @@ export function ProjectionStage({
                       ) : (
                         <div
                           className={`flex h-full w-full flex-col justify-between rounded-xl ${
-                            isLightTheme || settings.transition === 'polaroid'
+                            isLightTheme
                               ? 'bg-slate-50 text-[#0A1628]'
                               : 'bg-gradient-to-br from-[#0F2344] to-[#081326] text-white'
                           } ${compact ? 'p-2.5' : 'p-5'}`}
@@ -713,16 +1052,32 @@ export function ProjectionStage({
               </motion.div>
             </AnimatePresence>
           ) : (
-            /* Single Focus / Carousel / Polaroid / Flip Projection Stage */
-            <div className="relative flex h-full w-full items-center justify-center">
-              {/* Carousel 3D Angled Side Previews */}
-              {settings.transition === 'carousel' && !compact && prevItem && nextItem && (
+            /* Single Focus / 3D Coverflow Carousel / Polaroid / 3D Flip Stage */
+            <div
+              className="relative flex h-full w-full items-center justify-center"
+              style={{ transformStyle: 'preserve-3d' }}
+            >
+              {/* Carousel 3D Angled Side Cards (Visible in both full projection and compact monitor!) */}
+              {transition === 'carousel' && prevItem && nextItem && (
                 <>
-                  <div
-                    className={`pointer-events-none absolute left-2 hidden overflow-hidden rounded-2xl border border-white/15 opacity-40 shadow-2xl xl:block ${
-                      isVertical ? 'h-[76%] aspect-[9/16]' : 'h-[60%] w-[24%]'
+                  <motion.div
+                    key={`carousel-prev-${prevItem.id}`}
+                    initial={{ opacity: 0, x: -40, rotateY: 44 }}
+                    animate={{ opacity: 0.68, x: 0, rotateY: 34 }}
+                    transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                    className={`pointer-events-none absolute overflow-hidden rounded-2xl border border-white/25 shadow-[0_24px_55px_rgba(0,0,0,0.65)] ${
+                      compact
+                        ? isVertical
+                          ? 'left-4 h-[74%] aspect-[9/16]'
+                          : 'left-2 h-[58%] w-[26%]'
+                        : isVertical
+                        ? 'left-6 h-[76%] aspect-[9/16]'
+                        : 'left-4 h-[64%] w-[27%]'
                     }`}
-                    style={{ transform: 'perspective(900px) rotateY(14deg) scale(0.92)' }}
+                    style={{
+                      transform: 'scale(0.84) translateZ(-70px)',
+                      transformStyle: 'preserve-3d',
+                    }}
                   >
                     {prevItem.type === 'video' && prevItem.videoUrl ? (
                       <video
@@ -741,16 +1096,31 @@ export function ProjectionStage({
                         referrerPolicy="no-referrer"
                       />
                     ) : (
-                      <div className="flex h-full items-center justify-center bg-[#0F2344] p-4 text-center text-sm">
+                      <div className="flex h-full items-center justify-center bg-[#0F2344] p-4 text-center text-xs">
                         {prevItem.message}
                       </div>
                     )}
-                  </div>
-                  <div
-                    className={`pointer-events-none absolute right-2 hidden overflow-hidden rounded-2xl border border-white/15 opacity-40 shadow-2xl xl:block ${
-                      isVertical ? 'h-[76%] aspect-[9/16]' : 'h-[60%] w-[24%]'
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#071224]/55 via-transparent to-transparent" />
+                  </motion.div>
+
+                  <motion.div
+                    key={`carousel-next-${nextItem.id}`}
+                    initial={{ opacity: 0, x: 40, rotateY: -44 }}
+                    animate={{ opacity: 0.68, x: 0, rotateY: -34 }}
+                    transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                    className={`pointer-events-none absolute overflow-hidden rounded-2xl border border-white/25 shadow-[0_24px_55px_rgba(0,0,0,0.65)] ${
+                      compact
+                        ? isVertical
+                          ? 'right-4 h-[74%] aspect-[9/16]'
+                          : 'right-2 h-[58%] w-[26%]'
+                        : isVertical
+                        ? 'right-6 h-[76%] aspect-[9/16]'
+                        : 'right-4 h-[64%] w-[27%]'
                     }`}
-                    style={{ transform: 'perspective(900px) rotateY(-14deg) scale(0.92)' }}
+                    style={{
+                      transform: 'scale(0.84) translateZ(-70px)',
+                      transformStyle: 'preserve-3d',
+                    }}
                   >
                     {nextItem.type === 'video' && nextItem.videoUrl ? (
                       <video
@@ -769,42 +1139,57 @@ export function ProjectionStage({
                         referrerPolicy="no-referrer"
                       />
                     ) : (
-                      <div className="flex h-full items-center justify-center bg-[#0F2344] p-4 text-center text-sm">
+                      <div className="flex h-full items-center justify-center bg-[#0F2344] p-4 text-center text-xs">
                         {nextItem.message}
                       </div>
                     )}
-                  </div>
+                    <div className="absolute inset-0 bg-gradient-to-l from-[#071224]/55 via-transparent to-transparent" />
+                  </motion.div>
                 </>
               )}
 
               <AnimatePresence mode="wait">
                 {currentItem && (
                   <motion.div
-                    key={`${currentItem.id}-${settings.mediaOrientation}-${settings.transition}`}
-                    initial={slideVariants.initial}
-                    animate={slideVariants.animate}
-                    exit={slideVariants.exit}
-                    transition={{ duration: 0.58, ease: [0.16, 1, 0.3, 1] }}
-                    className={`relative z-10 flex h-full items-center justify-center ${
+                    key={`${currentItem.id}-${settings.mediaOrientation}-${transition}-${transitionReplaySeq}`}
+                    initial={singleMotion.initial}
+                    animate={singleMotion.animate}
+                    exit={singleMotion.exit}
+                    transition={singleMotion.transition}
+                    style={{
+                      transformStyle: 'preserve-3d',
+                      backfaceVisibility: 'hidden',
+                    }}
+                    className={`relative z-20 flex h-full items-center justify-center ${
                       isVertical
                         ? 'aspect-[9/16] max-h-full w-auto max-w-full'
-                        : settings.transition === 'carousel' && !compact
-                        ? 'w-full max-w-[72%]'
+                        : transition === 'carousel'
+                        ? 'w-full max-w-[66%]'
                         : 'w-full max-w-5xl'
                     }`}
                   >
-                    {currentItem.type === 'photo' || currentItem.type === 'video' ? (
+                    {transition === 'polaroid' ? (
+                      <figure
+                        className={`relative flex h-full max-h-full w-full flex-col overflow-hidden rounded-sm bg-[#FAFAFA] text-[#0A1628] shadow-[0_28px_60px_rgba(0,0,0,0.68)] ring-1 ring-black/10 ${
+                          compact ? 'p-1.5 pb-1' : 'p-3.5 pb-2'
+                        }`}
+                      >
+                        {renderPolaroidCardContent(currentItem, true)}
+                      </figure>
+                    ) : currentItem.type === 'photo' || currentItem.type === 'video' ? (
                       <figure
                         className={`relative flex h-full max-h-full w-full flex-col overflow-hidden shadow-2xl ${
-                          settings.transition === 'polaroid'
-                            ? 'rounded-xl border-[6px] border-white bg-white p-2 pb-4 text-[#0A1628]'
+                          transition === 'carousel'
+                            ? 'rounded-2xl border-2 border-[#EAB308]/80 bg-[#0A1628] shadow-[0_32px_70px_rgba(0,0,0,0.8)]'
+                            : transition === 'flip'
+                            ? 'rounded-2xl border border-[#EAB308]/45 bg-[#0A1628] shadow-[0_28px_65px_rgba(0,0,0,0.75)]'
                             : isLightTheme
                             ? 'rounded-2xl border border-slate-200 bg-white'
                             : 'rounded-2xl border border-white/15 bg-[#0A1628]'
                         }`}
                       >
                         <div className="relative flex-1 overflow-hidden rounded-lg bg-black/40">
-                          {renderMediaVisual(currentItem, settings.transition === 'zoom')}
+                          {renderMediaVisual(currentItem, transition === 'zoom')}
                           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
                           <figcaption
                             className={`absolute inset-x-0 bottom-0 text-white ${
@@ -846,7 +1231,7 @@ export function ProjectionStage({
                         className={`relative flex w-full max-w-3xl flex-col justify-between overflow-hidden rounded-2xl border shadow-2xl ${
                           isLightTheme
                             ? 'border-slate-200 bg-white text-[#0A1628]'
-                            : 'border-[#EAB308]/30 bg-gradient-to-br from-[#0F2344] to-[#081326] text-white'
+                            : 'border-[#EAB308]/35 bg-gradient-to-br from-[#0F2344] to-[#081326] text-white'
                         } ${compact ? 'p-5' : 'p-12 lg:p-16'}`}
                       >
                         <div className="flex items-center justify-between gap-4">
@@ -887,90 +1272,19 @@ export function ProjectionStage({
           )}
         </div>
 
-        {/* Right Companion Panel: Evaristo & Scannable QR Card */}
-        {(settings.showQrOverlay || settings.showEvaristoHost) && (
-          <aside
-            className={`relative z-20 flex shrink-0 flex-col items-center justify-between rounded-2xl border text-center ${
-              isLightTheme
-                ? 'border-slate-200 bg-white/95 text-[#0A1628] shadow-md'
-                : 'border-white/12 bg-[#0A1830]/88 text-white backdrop-blur-md shadow-2xl'
-            } ${compact ? 'w-28 gap-2 p-2' : 'w-60 lg:w-68 gap-4 p-5'}`}
-          >
-            {settings.showEvaristoHost && (
-              <div className="flex flex-col items-center">
-                <div
-                  className={`overflow-hidden rounded-xl border-2 border-[#EAB308]/60 shadow-lg ${
-                    compact ? 'h-12 w-12' : 'h-26 w-26'
-                  }`}
-                >
-                  <img
-                    src={EVARISTO_IMG}
-                    alt="Evaristo, anfitrión oficial de Everest"
-                    className="h-full w-full object-cover object-top"
-                    referrerPolicy="no-referrer"
-                  />
-                </div>
-                {!compact && (
-                  <p className="mt-2.5 text-sm font-semibold text-[#EAB308]">
-                    ¡Sumate con Evaristo!
-                  </p>
-                )}
-              </div>
-            )}
-
-            {settings.showQrOverlay && (
-              <div className="flex flex-col items-center gap-2">
-                <div className="rounded-xl bg-white p-2 shadow-inner">
-                  <QrCodeDisplay
-                    value={guestUrl}
-                    size={compact ? 70 : 164}
-                    darkColor="#0A1628"
-                    lightColor="#FFFFFF"
-                  />
-                </div>
-                <p className={`font-semibold leading-tight ${compact ? 'text-[10px]' : 'text-sm'}`}>
-                  Escaneá y subí tu foto
-                </p>
-                {!compact && (
-                  <p
-                    className={`text-xs leading-relaxed ${
-                      isLightTheme ? 'text-slate-600' : 'text-slate-300/85'
-                    }`}
-                  >
-                    Sin descargar apps. Enviá fotos, videos y reacciones en vivo.
-                  </p>
-                )}
-              </div>
-            )}
-          </aside>
+        {/* Right 1/4 Panel: Fluid 3D Mobile/WhatsApp Comment Bubbles + Docked Evaristo & QR */}
+        {settings.showMessageRibbon && (
+          <LiveComments3DColumn
+            comments={liveComments}
+            guestUrl={guestUrl}
+            showQrOverlay={settings.showQrOverlay}
+            showEvaristoHost={settings.showEvaristoHost}
+            isLightTheme={isLightTheme}
+            isPaused={settings.isPaused}
+            compact={compact}
+          />
         )}
       </main>
-
-      {/* Bottom Muro de Mensajes Ticker Ribbon */}
-      {settings.showMessageRibbon && recentMessages.length > 0 && (
-        <div
-          className={`relative z-20 overflow-hidden border-t ${
-            isLightTheme
-              ? 'border-slate-200 bg-white/90 text-[#0A1628]'
-              : 'border-white/10 bg-[#060E1B]/85 text-slate-100'
-          } ${compact ? 'py-1.5' : 'py-3'}`}
-        >
-          <div className="animate-marquee-ribbon flex w-max items-center gap-10 whitespace-nowrap">
-            {[...recentMessages, ...recentMessages].map((msg, i) => (
-              <span
-                key={`${msg.id}-${i}`}
-                className={`inline-flex items-center gap-2.5 ${compact ? 'text-[10px]' : 'text-sm'}`}
-              >
-                <span className="font-semibold text-[#EAB308]">{msg.author}</span>
-                <span aria-hidden="true" className="opacity-40">
-                  ·
-                </span>
-                <span className="max-w-md truncate opacity-90">{msg.message}</span>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Floating Live Reactions Overlay */}
       <div
