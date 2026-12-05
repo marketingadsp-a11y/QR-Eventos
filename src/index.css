@@ -1,0 +1,235 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-serif: 'Playfair Display', Georgia, serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --everest-navy-950: #060E1B;
+    --everest-navy-900: #0A1628;
+    --everest-navy-800: #112240;
+    --everest-gold: #EAB308;
+    --everest-gold-soft: #F3C63F;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  .font-serif-display {
+    font-family: var(--font-serif);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Compositor-only live projection animations */
+@keyframes floatUpReaction {
+  0% {
+    transform: translate3d(0, 24px, 0) scale(0.65);
+    opacity: 0;
+  }
+  15% {
+    transform: translate3d(6px, -40px, 0) scale(1.15);
+    opacity: 1;
+  }
+  55% {
+    transform: translate3d(-10px, -220px, 0) scale(1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(8px, -420px, 0) scale(0.85);
+    opacity: 0;
+  }
+}
+
+.animate-float-reaction {
+  animation: floatUpReaction 4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes thumbRainFall {
+  0% {
+    transform: translate3d(0, -140px, 0) rotate(-6deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.34;
+  }
+  85% {
+    opacity: 0.3;
+  }
+  100% {
+    transform: translate3d(18px, 110vh, 0) rotate(6deg);
+    opacity: 0;
+  }
+}
+
+.animate-thumb-rain {
+  animation: thumbRainFall var(--rain-duration, 18s) linear infinite;
+  animation-delay: var(--rain-delay, 0s);
+  will-change: transform, opacity;
+}
+
+/* Everest Snowfall Effect */
+@keyframes everestSnowFall {
+  0% {
+    transform: translate3d(0, -40px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--flake-opacity, 0.85);
+  }
+  50% {
+    transform: translate3d(var(--flake-drift, 28px), 52vh, 0) rotate(180deg);
+    opacity: var(--flake-opacity, 0.85);
+  }
+  90% {
+    opacity: var(--flake-opacity, 0.75);
+  }
+  100% {
+    transform: translate3d(calc(var(--flake-drift, 28px) * -0.5), 108vh, 0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+.animate-everest-snow {
+  animation: everestSnowFall var(--flake-duration, 10s) linear infinite;
+  animation-delay: var(--flake-delay, 0s);
+  will-change: transform, opacity;
+}
+
+/* Gala Gold Sparkles Effect */
+@keyframes goldSparkleRise {
+  0% {
+    transform: translate3d(0, 105vh, 0) scale(0.4);
+    opacity: 0;
+  }
+  20% {
+    opacity: var(--spark-opacity, 0.85);
+    transform: translate3d(var(--spark-drift, 16px), 78vh, 0) scale(1);
+  }
+  70% {
+    opacity: var(--spark-opacity, 0.75);
+    transform: translate3d(calc(var(--spark-drift, 16px) * -0.8), 25vh, 0) scale(1.15);
+  }
+  100% {
+    transform: translate3d(8px, -10vh, 0) scale(0.4);
+    opacity: 0;
+  }
+}
+
+.animate-gold-sparkle {
+  animation: goldSparkleRise var(--spark-duration, 9s) ease-in-out infinite;
+  animation-delay: var(--spark-delay, 0s);
+  will-change: transform, opacity;
+}
+
+/* Alpine Aurora Effect */
+@keyframes alpineAuroraDrift {
+  0% {
+    transform: translate3d(-6%, -2%, 0) scale(1);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(6%, 4%, 0) scale(1.08);
+    opacity: 0.68;
+  }
+  100% {
+    transform: translate3d(-6%, -2%, 0) scale(1);
+    opacity: 0.42;
+  }
+}
+
+.animate-alpine-aurora {
+  animation: alpineAuroraDrift 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Gala Confetti Effect */
+@keyframes galaConfettiFall {
+  0% {
+    transform: translate3d(0, -30px, 0) rotateX(0deg) rotateZ(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(var(--confetti-drift, 24px), 52vh, 0) rotateX(220deg) rotateZ(140deg);
+    opacity: 0.88;
+  }
+  90% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(calc(var(--confetti-drift, 24px) * -0.7), 108vh, 0) rotateX(460deg) rotateZ(300deg);
+    opacity: 0;
+  }
+}
+
+.animate-gala-confetti {
+  animation: galaConfettiFall var(--confetti-duration, 8s) linear infinite;
+  animation-delay: var(--confetti-delay, 0s);
+  will-change: transform, opacity;
+}
+
+/* Living Ken Burns motion for active photos */
+@keyframes kenBurnsLiving {
+  0% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.08);
+  }
+}
+
+.animate-ken-burns {
+  animation: kenBurnsLiving 9s ease-out forwards;
+  will-change: transform;
+}
+
+@keyframes marqueeRibbon {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-marquee-ribbon {
+  animation: marqueeRibbon 34s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee-ribbon:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-reaction,
+  .animate-thumb-rain,
+  .animate-everest-snow,
+  .animate-gold-sparkle,
+  .animate-alpine-aurora,
+  .animate-gala-confetti,
+  .animate-ken-burns,
+  .animate-marquee-ribbon {
+    animation: none !important;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0a1628 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

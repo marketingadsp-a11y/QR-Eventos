@@ -1,0 +1,6 @@
+{
+  "name": "Everest Live · Proyección de Fotos en Vivo",
+  "description": "Plataforma de proyección en tiempo real de fotos, mensajes y reacciones por código QR con la identidad de Everest Soluciones Financieras y Evaristo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
