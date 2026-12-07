@@ -2,10 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { MonitorPlay } from 'lucide-react';
 import type { AppView } from './types/event';
 import { useEventRealtime } from './hooks/useEventRealtime';
+import {
+  isProtectedOrganizerView,
+  readOrganizerUnlockedSession,
+  writeOrganizerUnlockedSession,
+} from './utils/accessGate';
 import { ControlDashboard } from './components/ControlDashboard';
 import { ProjectionStage } from './components/ProjectionStage';
 import { GuestPortal } from './components/GuestPortal';
 import { QrPosterKit } from './components/QrPosterKit';
+import { OrganizerPinGate } from './components/OrganizerPinGate';
 
 const EVEREST_LOGO = '/assets/aistudio/everest-correo-2_3d65918a.png';
 
@@ -26,6 +32,10 @@ function isStandaloneQrMode(): boolean {
 export default function App() {
   const [view, setView] = useState<AppView>(() => parseViewFromUrl());
   const [standaloneQr, setStandaloneQr] = useState<boolean>(() => isStandaloneQrMode());
+  const [organizerUnlocked, setOrganizerUnlocked] = useState<boolean>(() =>
+    readOrganizerUnlockedSession()
+  );
+
   const {
     state,
     loading,
@@ -57,6 +67,16 @@ export default function App() {
     window.history.pushState({}, '', url.toString());
   };
 
+  const handleUnlockOrganizer = () => {
+    writeOrganizerUnlockedSession(true);
+    setOrganizerUnlocked(true);
+  };
+
+  const handleLockOrganizer = () => {
+    writeOrganizerUnlockedSession(false);
+    setOrganizerUnlocked(false);
+  };
+
   useEffect(() => {
     const onPopState = () => {
       setView(parseViewFromUrl());
@@ -73,6 +93,24 @@ export default function App() {
       projectionUrl: `${origin}/?vista=proyeccion`,
     };
   }, []);
+
+  // Protect Panel, Proyección, and Código QR behind the 4-digit numeric organizer code (0120)
+  if (isProtectedOrganizerView(view) && !organizerUnlocked) {
+    const targetLabel =
+      view === 'proyeccion'
+        ? 'Pantalla de Proyección'
+        : view === 'qr'
+        ? 'Kit de Código QR'
+        : 'Panel de Control Everest';
+
+    return (
+      <OrganizerPinGate
+        targetLabel={targetLabel}
+        onUnlock={handleUnlockOrganizer}
+        onGoToGuestPortal={() => navigateTo('invitado')}
+      />
+    );
+  }
 
   // Pure fullscreen live projection mode (no app chrome)
   if (view === 'proyeccion') {
@@ -92,10 +130,12 @@ export default function App() {
     );
   }
 
+  const hideTopChrome = standaloneQr || (view === 'invitado' && !organizerUnlocked);
+
   return (
-    <div className="min-h-screen bg-[#071120] text-slate-100">
-      {/* Clean 3-Zone Top Bar Contract (hidden when guests scan QR directly) */}
-      {!standaloneQr && (
+    <div className="min-h-[100dvh] w-full max-w-full overflow-x-hidden bg-[#071120] text-slate-100">
+      {/* Clean 3-Zone Top Bar Contract (hidden for QR guests or locked sessions) */}
+      {!hideTopChrome && (
         <header className="no-print sticky top-0 z-30 border-b border-white/10 bg-[#071120]/90 backdrop-blur-md">
           <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-3 sm:gap-8 sm:px-6 lg:px-8">
             {/* Zone 1: Brand Wordmark */}
@@ -188,7 +228,7 @@ export default function App() {
             items={state.items}
             settings={state.settings}
             reactionCount={state.reactionCount}
-            standalone={standaloneQr}
+            standalone={hideTopChrome}
             onUploadVideoFile={uploadVideoFile}
             onSubmitItem={submitItem}
             onSendReaction={sendReaction}
@@ -207,6 +247,7 @@ export default function App() {
             navigateSignal={navigateSignal}
             guestUrl={guestUrl}
             onOpenFullscreenProjection={() => navigateTo('proyeccion')}
+            onLockOrganizer={handleLockOrganizer}
             onUpdateSettings={updateSettings}
             onUploadVideoFile={uploadVideoFile}
             onModerateItem={moderateItem}

@@ -15,6 +15,26 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Prevent iOS Safari auto-zoom on form controls on mobile screens */
+  @media (max-width: 767px) {
+    input,
+    textarea,
+    select {
+      font-size: 16px;
+    }
   }
 
   .font-serif-display {
@@ -247,6 +267,37 @@
   animation-play-state: paused;
 }
 
+@keyframes pinShake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-8px, 0, 0);
+  }
+  40% {
+    transform: translate3d(8px, 0, 0);
+  }
+  60% {
+    transform: translate3d(-6px, 0, 0);
+  }
+  80% {
+    transform: translate3d(6px, 0, 0);
+  }
+}
+
+.animate-pin-shake {
+  animation: pinShake 0.36s ease-in-out;
+}
+
+/* Hide horizontal scrollbar on compact touch strips while preserving smooth swipe */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float-reaction,
   .animate-thumb-rain,
@@ -256,7 +307,8 @@
   .animate-gala-confetti,
   .animate-ken-burns,
   .animate-marquee-ribbon,
-  .animate-float-comment-3d {
+  .animate-float-comment-3d,
+  .animate-pin-shake {
     animation: none !important;
   }
 }

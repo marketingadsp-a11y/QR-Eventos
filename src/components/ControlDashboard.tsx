@@ -6,6 +6,7 @@ import {
   Download,
   FolderPlus,
   ImagePlus,
+  Lock,
   Maximize2,
   Pause,
   Pin,
@@ -47,6 +48,7 @@ interface ControlDashboardProps {
   navigateSignal: NavigateSignal;
   guestUrl: string;
   onOpenFullscreenProjection: () => void;
+  onLockOrganizer?: () => void;
   onUpdateSettings: (patch: Partial<ProjectionSettings>) => Promise<void>;
   onUploadVideoFile: (file: File, kind?: 'background' | 'clip') => Promise<string>;
   onModerateItem: (id: string, status: ModerationStatus) => Promise<void>;
@@ -138,6 +140,7 @@ export function ControlDashboard({
   navigateSignal,
   guestUrl,
   onOpenFullscreenProjection,
+  onLockOrganizer,
   onUpdateSettings,
   onUploadVideoFile,
   onModerateItem,
@@ -402,14 +405,27 @@ export function ControlDashboard({
                   Vista sincronizada en tiempo real con la pantalla principal del salón.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={onOpenFullscreenProjection}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#EAB308] px-4 py-2 text-xs font-semibold text-[#071224] hover:bg-[#F3C63F] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-                Abrir pantalla completa
-              </button>
+              <div className="flex items-center gap-2">
+                {onLockOrganizer && (
+                  <button
+                    type="button"
+                    onClick={onLockOrganizer}
+                    aria-label="Bloquear panel con código"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#10203A] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-[#172C4D] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Lock className="h-3.5 w-3.5 text-[#F3C63F]" />
+                    Bloquear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenFullscreenProjection}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#EAB308] px-4 py-2 text-xs font-semibold text-[#071224] hover:bg-[#F3C63F] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" />
+                  Abrir pantalla completa
+                </button>
+              </div>
             </div>
 
             <ProjectionStage
