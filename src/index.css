@@ -289,6 +289,54 @@
   animation: pinShake 0.36s ease-in-out;
 }
 
+@keyframes modalPopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes checkBadgePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-18deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.12) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes countdownBar3s {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+.animate-modal-pop {
+  animation: modalPopIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-check-badge {
+  animation: checkBadgePop 420ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+}
+
+.animate-countdown-3s {
+  transform-origin: left center;
+  animation: countdownBar3s 3s linear forwards;
+}
+
 /* Hide horizontal scrollbar on compact touch strips while preserving smooth swipe */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -308,7 +356,9 @@
   .animate-ken-burns,
   .animate-marquee-ribbon,
   .animate-float-comment-3d,
-  .animate-pin-shake {
+  .animate-pin-shake,
+  .animate-modal-pop,
+  .animate-check-badge {
     animation: none !important;
   }
 }

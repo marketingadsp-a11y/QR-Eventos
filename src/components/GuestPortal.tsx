@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
+  Check,
   CheckCircle2,
   Download,
   Heart,
@@ -81,10 +82,23 @@ export function GuestPortal({
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [successModal, setSuccessModal] = useState<{
+    id: string;
+    mediaLabel: 'foto' | 'video' | 'mensaje';
+    approved: boolean;
+  } | null>(null);
 
   const [lastSentReaction, setLastSentReaction] = useState<string | null>(null);
   const [galleryAlbumFilter, setGalleryAlbumFilter] = useState<string>('all');
   const [lightboxItem, setLightboxItem] = useState<MediaItem | null>(null);
+
+  useEffect(() => {
+    if (!successModal) return;
+    const timer = window.setTimeout(() => {
+      setSuccessModal(null);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [successModal]);
 
   const cameraPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const cameraVideoInputRef = useRef<HTMLInputElement | null>(null);
@@ -225,12 +239,17 @@ export function GuestPortal({
       setMessage('');
       clearSelectedMedia();
 
-      setSubmitFeedback({
-        type: 'success',
-        text:
-          created.status === 'approved'
-            ? '¡Listo! Tu publicación ya está rumbo a la pantalla gigante.'
-            : '¡Recibida! Tu publicación aparecerá en pantalla apenas la apruebe el coordinador.',
+      const mediaLabel: 'foto' | 'video' | 'mensaje' =
+        created.type === 'video'
+          ? 'video'
+          : created.type === 'photo'
+          ? 'foto'
+          : 'mensaje';
+
+      setSuccessModal({
+        id: created.id,
+        mediaLabel,
+        approved: created.status === 'approved',
       });
     } catch (err) {
       setSubmitFeedback({
@@ -885,6 +904,65 @@ export function GuestPortal({
                 <Download className="h-4 w-4" />
                 {lightboxItem.type === 'video' ? 'Descargar video' : 'Descargar foto'}
               </a>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Evaristo + Check 3-Second Upload Confirmation Modal */}
+      {successModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-live="polite"
+          aria-label="Confirmación de envío a la pantalla"
+          data-testid="guest-upload-success-modal"
+          onClick={() => setSuccessModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#040A16]/82 p-5 backdrop-blur-md"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="animate-modal-pop relative w-full max-w-[330px] overflow-hidden rounded-3xl border border-[#EAB308]/45 bg-gradient-to-b from-[#0F203D] to-[#081326] p-6 text-center shadow-[0_24px_64px_rgba(0,0,0,0.68)]"
+          >
+            {/* Evaristo Portrait + Bold Emerald Check Badge */}
+            <div className="relative mx-auto mb-4 h-28 w-28">
+              <div className="h-full w-full overflow-hidden rounded-full border-[3px] border-[#EAB308] bg-[#071224] shadow-[0_0_28px_rgba(234,179,8,0.3)]">
+                <img
+                  src={EVARISTO_IMG}
+                  alt="Evaristo confirmando tu subida"
+                  className="h-full w-full object-cover object-top"
+                  referrerPolicy="no-referrer"
+                />
+              </div>
+              <div
+                aria-hidden="true"
+                className="animate-check-badge absolute -bottom-1 -right-1 flex h-11 w-11 items-center justify-center rounded-full border-[3px] border-[#0D1C35] bg-emerald-500 text-white shadow-[0_6px_18px_rgba(16,185,129,0.55)]"
+              >
+                <Check className="h-6 w-6 stroke-[3.2]" />
+              </div>
+            </div>
+
+            <h2 className="font-serif-display text-xl font-semibold leading-tight text-white">
+              {successModal.approved
+                ? successModal.mediaLabel === 'foto'
+                  ? '¡Foto publicada en pantalla!'
+                  : successModal.mediaLabel === 'video'
+                  ? '¡Video publicado en pantalla!'
+                  : '¡Mensaje publicado en pantalla!'
+                : '¡Subido con éxito!'}
+            </h2>
+
+            <p className="mt-2 text-sm leading-relaxed text-slate-300">
+              {successModal.approved
+                ? `Evaristo ya recibió y proyectó tu ${successModal.mediaLabel} en la pantalla en vivo.`
+                : `Evaristo ya recibió tu ${successModal.mediaLabel}. Aparecerá en pantalla apenas lo apruebe el coordinador.`}
+            </p>
+
+            {/* 3-Second Auto-Dismiss Progress Bar */}
+            <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                key={successModal.id}
+                className="animate-countdown-3s h-full w-full rounded-full bg-gradient-to-r from-[#EAB308] to-emerald-400"
+              />
             </div>
           </div>
         </div>

@@ -130,11 +130,11 @@ export default function App() {
     );
   }
 
-  const hideTopChrome = standaloneQr || (view === 'invitado' && !organizerUnlocked);
+  const hideTopChrome = standaloneQr || view === 'invitado';
 
   return (
     <div className="min-h-[100dvh] w-full max-w-full overflow-x-hidden bg-[#071120] text-slate-100">
-      {/* Clean 3-Zone Top Bar Contract (hidden for QR guests or locked sessions) */}
+      {/* Clean 3-Zone Top Bar Contract (always hidden inside Guest Portal and locked sessions) */}
       {!hideTopChrome && (
         <header className="no-print sticky top-0 z-30 border-b border-white/10 bg-[#071120]/90 backdrop-blur-md">
           <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-3 sm:gap-8 sm:px-6 lg:px-8">
