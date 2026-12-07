@@ -24,7 +24,7 @@ import type {
   ModerationStatus,
   ProjectionSettings,
 } from '../types/event';
-import { upsertItemIdempotent } from '../utils/projectionLogic';
+import { resolveGuestAuthor, upsertItemIdempotent } from '../utils/projectionLogic';
 import {
   deleteFromFirebaseStorage,
   uploadImageDataUrlToStorage,
@@ -396,9 +396,8 @@ export function useEventRealtime() {
       albumId: string;
       forceApprove?: boolean;
     }): Promise<MediaItem> => {
-      const cleanAuthor = payload.author.trim().slice(0, 42);
+      const cleanAuthor = resolveGuestAuthor(payload.author);
       const cleanMessage = payload.message.trim().slice(0, 220);
-      if (!cleanAuthor) throw new Error('Ingresá tu nombre o apodo.');
 
       let imageUrl: string | undefined;
       if (payload.imageDataUrl && payload.imageDataUrl.startsWith('data:image/')) {

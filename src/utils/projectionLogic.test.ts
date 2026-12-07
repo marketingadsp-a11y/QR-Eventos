@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_GUEST_AUTHOR,
   buildFloatingBubbleLanes,
   computeEventStats,
   formatRelativeTimeEs,
@@ -12,6 +13,7 @@ import {
   getNextSlideIndex,
   getPolaroidTiltDeg,
   parseBackgroundVideoSource,
+  resolveGuestAuthor,
   selectProjectionCommentStream,
   selectProjectionPlaylist,
   selectProjectionVisualPlaylist,
@@ -176,7 +178,7 @@ test('getNextSlideIndex wraps cleanly in both directions', () => {
   assert.equal(getNextSlideIndex(5, 0, 'next'), 0);
 });
 
-test('validateGuestSubmission enforces required author and accepts photo, video, or message', () => {
+test('validateGuestSubmission treats author as optional and accepts photo, video, or message', () => {
   const empty = validateGuestSubmission({
     author: '   ',
     message: '',
@@ -186,8 +188,18 @@ test('validateGuestSubmission enforces required author and accepts photo, video,
     validAlbumIds: ['album-live'],
   });
   assert.equal(empty.valid, false);
-  assert.ok(empty.errors.author);
+  assert.equal(empty.errors.author, undefined);
   assert.ok(empty.errors.content);
+
+  const validAnonymousMessage = validateGuestSubmission({
+    author: '',
+    message: '¡Excelente evento!',
+    hasPhoto: false,
+    hasVideo: false,
+    albumId: 'album-live',
+    validAlbumIds: ['album-live'],
+  });
+  assert.equal(validAnonymousMessage.valid, true);
 
   const validVideoOnly = validateGuestSubmission({
     author: 'Carlos',
@@ -198,6 +210,9 @@ test('validateGuestSubmission enforces required author and accepts photo, video,
     validAlbumIds: ['album-live'],
   });
   assert.equal(validVideoOnly.valid, true);
+
+  assert.equal(resolveGuestAuthor('   '), DEFAULT_GUEST_AUTHOR);
+  assert.equal(resolveGuestAuthor('  Sofía · Mesa 4  '), 'Sofía · Mesa 4');
 });
 
 test('upsertItemIdempotent updates existing items without duplicating on reconnect', () => {

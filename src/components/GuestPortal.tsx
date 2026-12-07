@@ -15,7 +15,10 @@ import {
 import type { Album, MediaItem, ProjectionSettings } from '../types/event';
 import {
   formatRelativeTimeEs,
+  readSavedGuestAuthor,
+  resolveGuestAuthor,
   validateGuestSubmission,
+  writeSavedGuestAuthor,
 } from '../utils/projectionLogic';
 import { compressImageFile } from '../utils/imageCompress';
 
@@ -66,7 +69,7 @@ export function GuestPortal({
 }: GuestPortalProps) {
   const [activeTab, setActiveTab] = useState<GuestTab>('subir');
   const [uploadMode, setUploadMode] = useState<UploadMode>('media');
-  const [author, setAuthor] = useState('');
+  const [author, setAuthor] = useState(() => readSavedGuestAuthor());
   const [message, setMessage] = useState('');
   const [albumId, setAlbumId] = useState(albums[0]?.id || 'album-envivo');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -99,6 +102,10 @@ export function GuestPortal({
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [successModal]);
+
+  useEffect(() => {
+    writeSavedGuestAuthor(author);
+  }, [author]);
 
   const cameraPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const cameraVideoInputRef = useRef<HTMLInputElement | null>(null);
@@ -229,7 +236,7 @@ export function GuestPortal({
       }
 
       const created = await onSubmitItem({
-        author: author.trim(),
+        author: resolveGuestAuthor(author),
         message: message.trim(),
         imageDataUrl: isMediaMode && photoPreview ? photoPreview : undefined,
         videoUrl: uploadedVideoUrl,
@@ -494,13 +501,13 @@ export function GuestPortal({
                     </div>
                   )}
 
-                  {/* Guest Author Name (16px font-size prevents iOS Safari zoom!) */}
+                  {/* Guest Author Name (Optional, persisted in browser localStorage, 16px prevents zoom) */}
                   <div>
                     <label
                       htmlFor="guest-author-input"
                       className="mb-1.5 block text-xs font-semibold text-slate-200"
                     >
-                      Tu nombre o mesa *
+                      Tu nombre o mesa (opcional)
                     </label>
                     <input
                       id="guest-author-input"

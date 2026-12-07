@@ -24,15 +24,44 @@ export interface ValidationResult {
   };
 }
 
+export const DEFAULT_GUEST_AUTHOR = 'Invitado Everest';
+export const GUEST_AUTHOR_STORAGE_KEY = 'everest_live_guest_author_v1';
+
+export function resolveGuestAuthor(rawAuthor: string): string {
+  const trimmed = (rawAuthor || '').trim().slice(0, 42);
+  return trimmed || DEFAULT_GUEST_AUTHOR;
+}
+
+export function readSavedGuestAuthor(): string {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return '';
+    return (window.localStorage.getItem(GUEST_AUTHOR_STORAGE_KEY) || '').slice(0, 42);
+  } catch {
+    return '';
+  }
+}
+
+export function writeSavedGuestAuthor(rawAuthor: string): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const clamped = (rawAuthor || '').slice(0, 42);
+    if (clamped.trim()) {
+      window.localStorage.setItem(GUEST_AUTHOR_STORAGE_KEY, clamped);
+    } else {
+      window.localStorage.removeItem(GUEST_AUTHOR_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
 export function validateGuestSubmission(input: GuestSubmissionInput): ValidationResult {
   const errors: ValidationResult['errors'] = {};
   const trimmedAuthor = input.author.trim();
   const trimmedMessage = input.message.trim();
   const hasMedia = Boolean(input.hasPhoto || input.hasVideo);
 
-  if (!trimmedAuthor) {
-    errors.author = 'Ingresá tu nombre o apodo para que aparezca en pantalla.';
-  } else if (trimmedAuthor.length > 42) {
+  if (trimmedAuthor.length > 42) {
     errors.author = 'El nombre no puede superar los 42 caracteres.';
   }
 
