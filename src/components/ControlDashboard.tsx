@@ -794,11 +794,13 @@ export function ControlDashboard({
                             </button>
                           )}
                           <div className="ml-auto flex items-center gap-1">
-                            {item.imageUrl && (
+                            {(item.imageUrl || item.videoUrl) && (
                               <a
-                                href={item.imageUrl}
-                                download={`everest-${item.id}.jpg`}
-                                aria-label={`Descargar foto de ${item.author}`}
+                                href={item.videoUrl || item.imageUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                download={`everest-${item.id}.${item.type === 'video' ? 'mp4' : 'jpg'}`}
+                                aria-label={`Descargar archivo de ${item.author}`}
                                 className="rounded-md p-1.5 text-slate-400 hover:bg-white/10 hover:text-white transition-colors"
                               >
                                 <Download className="h-3.5 w-3.5" />

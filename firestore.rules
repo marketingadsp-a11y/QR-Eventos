@@ -22,7 +22,7 @@ service cloud.firestore {
     }
 
     function isSafeMediaUrl(url) {
-      return url is string && url.size() >= 1 && url.size() <= 500
+      return url is string && url.size() >= 1 && url.size() <= 1000
         && url.matches('^(/uploads/|/src/assets/|/assets/|https://).*$');
     }
 

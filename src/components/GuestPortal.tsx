@@ -621,10 +621,12 @@ export function GuestPortal({
                         <span className="font-mono-tabular">{item.likes}</span>
                       </button>
 
-                      {item.imageUrl && (
+                      {(item.imageUrl || item.videoUrl) && (
                         <a
-                          href={item.imageUrl}
-                          download={`everest-${item.id}.jpg`}
+                          href={item.videoUrl || item.imageUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          download={`everest-${item.id}.${item.type === 'video' ? 'mp4' : 'jpg'}`}
                           className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-white/5 hover:text-white transition-colors"
                         >
                           <Download className="h-3.5 w-3.5" />
@@ -687,6 +689,8 @@ export function GuestPortal({
               </div>
               <a
                 href={lightboxItem.videoUrl || lightboxItem.imageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
                 download={`everest-${lightboxItem.id}.${lightboxItem.type === 'video' ? 'mp4' : 'jpg'}`}
                 className="inline-flex items-center gap-2 rounded-lg bg-[#EAB308] px-4 py-2 text-xs font-semibold text-[#071224] hover:bg-[#F3C63F]"
               >

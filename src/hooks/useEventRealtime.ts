@@ -26,6 +26,11 @@ import type {
 } from '../types/event';
 import { upsertItemIdempotent } from '../utils/projectionLogic';
 import {
+  deleteFromFirebaseStorage,
+  uploadImageDataUrlToStorage,
+  uploadVideoFileToStorage,
+} from '../utils/firebaseStorage';
+import {
   createEverestSeedData,
   DEFAULT_PROJECTION_SETTINGS,
 } from '../utils/seedData';
@@ -56,7 +61,7 @@ function sanitizeProjectionDoc(
     mediaOrientation: settings.mediaOrientation,
     transition: settings.transition,
     background: settings.background,
-    backgroundVideoUrl: (settings.backgroundVideoUrl || '').trim().slice(0, 500),
+    backgroundVideoUrl: (settings.backgroundVideoUrl || '').trim().slice(0, 1000),
     backgroundVideoDim: Math.min(
       0.85,
       Math.max(0.15, Number(settings.backgroundVideoDim ?? 0.45))
@@ -373,32 +378,13 @@ export function useEventRealtime() {
 
   const uploadVideoFile = useCallback(
     async (file: File, kind: 'background' | 'clip' = 'clip'): Promise<string> => {
-      const contentType = file.type || 'video/mp4';
-      const res = await fetch(`/api/upload-video?kind=${kind}`, {
-        method: 'POST',
-        headers: { 'Content-Type': contentType },
-        body: file,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'No se pudo subir el video.');
-      }
-      return data.videoUrl as string;
+      return uploadVideoFileToStorage(file, kind);
     },
     []
   );
 
   const uploadImageDataUrl = useCallback(async (imageDataUrl: string): Promise<string> => {
-    const res = await fetch('/api/upload-image', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ imageDataUrl }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'No se pudo guardar la imagen.');
-    }
-    return data.imageUrl as string;
+    return uploadImageDataUrlToStorage(imageDataUrl);
   }, []);
 
   const submitItem = useCallback(
@@ -513,6 +499,7 @@ export function useEventRealtime() {
 
   const deleteItem = useCallback(
     async (id: string) => {
+      const existingItem = stateRef.current.items.find((i) => i.id === id);
       setState((prev) => ({
         ...prev,
         items: prev.items.filter((i) => i.id !== id),
@@ -520,6 +507,12 @@ export function useEventRealtime() {
 
       try {
         await deleteDoc(doc(db, 'items', id));
+        if (existingItem?.imageUrl) {
+          void deleteFromFirebaseStorage(existingItem.imageUrl);
+        }
+        if (existingItem?.videoUrl) {
+          void deleteFromFirebaseStorage(existingItem.videoUrl);
+        }
         if (stateRef.current.settings.spotlightItemId === id) {
           await updateSettings({ spotlightItemId: null });
         }
