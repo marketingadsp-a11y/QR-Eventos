@@ -1,6 +1,7 @@
 import type {
   Album,
   CommentBubbleSize,
+  GuestTier,
   MediaItem,
   MediaOrientation,
   ProjectionSettings,
@@ -26,6 +27,18 @@ export interface ValidationResult {
 
 export const DEFAULT_GUEST_AUTHOR = 'Invitado Everest';
 export const GUEST_AUTHOR_STORAGE_KEY = 'everest_live_guest_author_v1';
+
+export function parseGuestTierParam(raw: string | null | undefined): GuestTier {
+  return (raw || '').trim().toLowerCase() === 'premium' ? 'premium' : 'normal';
+}
+
+export function shouldDisplayAuthorOnScreen(
+  item: Pick<MediaItem, 'hideAuthorOnScreen' | 'guestTier'>
+): boolean {
+  if (item.hideAuthorOnScreen === true) return false;
+  if (item.hideAuthorOnScreen === false) return true;
+  return item.guestTier !== 'normal';
+}
 
 export function resolveGuestAuthor(rawAuthor: string): string {
   const trimmed = (rawAuthor || '').trim().slice(0, 42);

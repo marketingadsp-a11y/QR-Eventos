@@ -13,10 +13,12 @@ import {
   getNextSlideIndex,
   getPolaroidTiltDeg,
   parseBackgroundVideoSource,
+  parseGuestTierParam,
   resolveGuestAuthor,
   selectProjectionCommentStream,
   selectProjectionPlaylist,
   selectProjectionVisualPlaylist,
+  shouldDisplayAuthorOnScreen,
   upsertItemIdempotent,
   validateGuestSubmission,
 } from './projectionLogic';
@@ -213,6 +215,18 @@ test('validateGuestSubmission treats author as optional and accepts photo, video
 
   assert.equal(resolveGuestAuthor('   '), DEFAULT_GUEST_AUTHOR);
   assert.equal(resolveGuestAuthor('  Sofía · Mesa 4  '), 'Sofía · Mesa 4');
+});
+
+test('parseGuestTierParam and shouldDisplayAuthorOnScreen distinguish Normal vs Premium panels', () => {
+  assert.equal(parseGuestTierParam(null), 'normal');
+  assert.equal(parseGuestTierParam('normal'), 'normal');
+  assert.equal(parseGuestTierParam('premium'), 'premium');
+  assert.equal(parseGuestTierParam('PREMIUM'), 'premium');
+
+  assert.equal(shouldDisplayAuthorOnScreen({ guestTier: 'normal', hideAuthorOnScreen: true }), false);
+  assert.equal(shouldDisplayAuthorOnScreen({ guestTier: 'normal' }), false);
+  assert.equal(shouldDisplayAuthorOnScreen({ guestTier: 'premium', hideAuthorOnScreen: false }), true);
+  assert.equal(shouldDisplayAuthorOnScreen({}), true);
 });
 
 test('upsertItemIdempotent updates existing items without duplicating on reconnect', () => {

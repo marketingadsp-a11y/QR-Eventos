@@ -755,6 +755,15 @@ export function ControlDashboard({
                             <span className="font-mono-tabular">
                               {formatRelativeTimeEs(item.createdAt)}
                             </span>
+                            {item.guestTier === 'premium' ? (
+                              <span className="ml-1.5 font-semibold text-[#F3C63F]">
+                                · Premium
+                              </span>
+                            ) : item.hideAuthorOnScreen || item.guestTier === 'normal' ? (
+                              <span className="ml-1.5 text-slate-400">
+                                · Normal (nombre oculto en pantalla)
+                              </span>
+                            ) : null}
                           </p>
                           {item.type === 'photo' && item.message && (
                             <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-300">

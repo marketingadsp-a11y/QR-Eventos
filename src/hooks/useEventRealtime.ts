@@ -19,6 +19,7 @@ import type {
   Album,
   AlbumKind,
   EventState,
+  GuestTier,
   LiveReaction,
   MediaItem,
   ModerationStatus,
@@ -98,6 +99,12 @@ function sanitizeMediaItemDoc(item: MediaItem) {
   if (item.imageUrl) docData.imageUrl = item.imageUrl;
   if (item.videoUrl) docData.videoUrl = item.videoUrl;
   if (typeof item.featured === 'boolean') docData.featured = item.featured;
+  if (item.guestTier === 'normal' || item.guestTier === 'premium') {
+    docData.guestTier = item.guestTier;
+  }
+  if (typeof item.hideAuthorOnScreen === 'boolean') {
+    docData.hideAuthorOnScreen = item.hideAuthorOnScreen;
+  }
   return docData;
 }
 
@@ -395,9 +402,12 @@ export function useEventRealtime() {
       videoUrl?: string;
       albumId: string;
       forceApprove?: boolean;
+      guestTier?: GuestTier;
+      hideAuthorOnScreen?: boolean;
     }): Promise<MediaItem> => {
       const cleanAuthor = resolveGuestAuthor(payload.author);
-      const cleanMessage = payload.message.trim().slice(0, 220);
+      const isNormalGuest = payload.guestTier === 'normal';
+      const cleanMessage = isNormalGuest ? '' : payload.message.trim().slice(0, 220);
 
       let imageUrl: string | undefined;
       if (payload.imageDataUrl && payload.imageDataUrl.startsWith('data:image/')) {
@@ -429,6 +439,12 @@ export function useEventRealtime() {
         status,
         createdAt: new Date().toISOString(),
         likes: 0,
+        ...(payload.guestTier ? { guestTier: payload.guestTier } : {}),
+        ...(typeof payload.hideAuthorOnScreen === 'boolean'
+          ? { hideAuthorOnScreen: payload.hideAuthorOnScreen }
+          : isNormalGuest
+          ? { hideAuthorOnScreen: true }
+          : {}),
       };
 
       try {

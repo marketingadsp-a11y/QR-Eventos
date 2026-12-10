@@ -29,6 +29,7 @@ import {
   parseBackgroundVideoSource,
   selectProjectionCommentStream,
   selectProjectionVisualPlaylist,
+  shouldDisplayAuthorOnScreen,
 } from '../utils/projectionLogic';
 import { AmbientEffectsLayer } from './AmbientEffectsLayer';
 import { FloatingComments3DLayer } from './FloatingComments3DLayer';
@@ -590,19 +591,35 @@ export function ProjectionStage({
                 : 'px-2.5 pt-3 pb-1.5'
             }`}
           >
-            <p
-              className={`font-serif-display truncate font-semibold text-[#0A1628] ${
-                compact
-                  ? 'text-[8px]'
-                  : isSingle
-                  ? 'text-base'
-                  : collageCount >= 5
-                  ? 'text-xs'
-                  : 'text-sm'
-              }`}
-            >
-              {item.author}
-            </p>
+            {shouldDisplayAuthorOnScreen(item) ? (
+              <p
+                className={`font-serif-display truncate font-semibold text-[#0A1628] ${
+                  compact
+                    ? 'text-[8px]'
+                    : isSingle
+                    ? 'text-base'
+                    : collageCount >= 5
+                    ? 'text-xs'
+                    : 'text-sm'
+                }`}
+              >
+                {item.author}
+              </p>
+            ) : (
+              <p
+                className={`font-serif-display truncate font-semibold text-[#B45309] ${
+                  compact
+                    ? 'text-[8px]'
+                    : isSingle
+                    ? 'text-sm'
+                    : collageCount >= 5
+                    ? 'text-[11px]'
+                    : 'text-xs'
+                }`}
+              >
+                Everest Live
+              </p>
+            )}
             {item.message && !compact && (
               <p
                 className={`mt-0.5 line-clamp-2 text-slate-600 ${
@@ -1003,29 +1020,35 @@ export function ProjectionStage({
                       ) : item.type === 'photo' || item.type === 'video' ? (
                         <div className="relative h-full w-full flex-1 overflow-hidden rounded-xl bg-black/40">
                           {renderMediaVisual(item, transition === 'zoom')}
-                          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
-                          <div
-                            className={`absolute inset-x-0 bottom-0 text-white ${
-                              compact ? 'p-2' : collageCount >= 5 ? 'p-3' : 'p-4'
-                            }`}
-                          >
-                            <p
-                              className={`truncate font-semibold text-[#F3C63F] ${
-                                compact ? 'text-[9px]' : collageCount >= 5 ? 'text-xs' : 'text-sm'
-                              }`}
-                            >
-                              {item.author}
-                            </p>
-                            {item.message && !compact && (
-                              <p
-                                className={`mt-0.5 line-clamp-2 text-slate-100/95 ${
-                                  collageCount >= 5 ? 'text-[11px]' : 'text-xs'
+                          {(shouldDisplayAuthorOnScreen(item) || Boolean(item.message)) && (
+                            <>
+                              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
+                              <div
+                                className={`absolute inset-x-0 bottom-0 text-white ${
+                                  compact ? 'p-2' : collageCount >= 5 ? 'p-3' : 'p-4'
                                 }`}
                               >
-                                {item.message}
-                              </p>
-                            )}
-                          </div>
+                                {shouldDisplayAuthorOnScreen(item) && (
+                                  <p
+                                    className={`truncate font-semibold text-[#F3C63F] ${
+                                      compact ? 'text-[9px]' : collageCount >= 5 ? 'text-xs' : 'text-sm'
+                                    }`}
+                                  >
+                                    {item.author}
+                                  </p>
+                                )}
+                                {item.message && !compact && (
+                                  <p
+                                    className={`mt-0.5 line-clamp-2 text-slate-100/95 ${
+                                      collageCount >= 5 ? 'text-[11px]' : 'text-xs'
+                                    }`}
+                                  >
+                                    {item.message}
+                                  </p>
+                                )}
+                              </div>
+                            </>
+                          )}
                         </div>
                       ) : (
                         <div
@@ -1206,39 +1229,45 @@ export function ProjectionStage({
                       >
                         <div className="relative flex-1 overflow-hidden rounded-lg bg-black/40">
                           {renderMediaVisual(currentItem, transition === 'zoom')}
-                          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
-                          <figcaption
-                            className={`absolute inset-x-0 bottom-0 text-white ${
-                              compact ? 'p-2.5' : isVertical ? 'p-5' : 'p-6 lg:p-8'
-                            }`}
-                          >
-                            {currentItem.message && (
-                              <p
-                                className={`font-medium leading-snug text-white drop-shadow ${
-                                  compact
-                                    ? 'text-[11px] line-clamp-2'
-                                    : isVertical
-                                    ? 'text-base lg:text-lg'
-                                    : 'text-xl lg:text-2xl max-w-3xl'
+                          {(shouldDisplayAuthorOnScreen(currentItem) || Boolean(currentItem.message)) && (
+                            <>
+                              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
+                              <figcaption
+                                className={`absolute inset-x-0 bottom-0 text-white ${
+                                  compact ? 'p-2.5' : isVertical ? 'p-5' : 'p-6 lg:p-8'
                                 }`}
                               >
-                                {currentItem.message}
-                              </p>
-                            )}
-                            <div
-                              className={`mt-1.5 flex items-center gap-2 text-slate-200/90 ${
-                                compact ? 'text-[9px]' : 'text-sm'
-                              }`}
-                            >
-                              <span className="font-semibold text-[#F3C63F]">
-                                {currentItem.author}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-mono-tabular">
-                                {formatRelativeTimeEs(currentItem.createdAt)}
-                              </span>
-                            </div>
-                          </figcaption>
+                                {currentItem.message && (
+                                  <p
+                                    className={`font-medium leading-snug text-white drop-shadow ${
+                                      compact
+                                        ? 'text-[11px] line-clamp-2'
+                                        : isVertical
+                                        ? 'text-base lg:text-lg'
+                                        : 'text-xl lg:text-2xl max-w-3xl'
+                                    }`}
+                                  >
+                                    {currentItem.message}
+                                  </p>
+                                )}
+                                {shouldDisplayAuthorOnScreen(currentItem) && (
+                                  <div
+                                    className={`mt-1.5 flex items-center gap-2 text-slate-200/90 ${
+                                      compact ? 'text-[9px]' : 'text-sm'
+                                    }`}
+                                  >
+                                    <span className="font-semibold text-[#F3C63F]">
+                                      {currentItem.author}
+                                    </span>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-mono-tabular">
+                                      {formatRelativeTimeEs(currentItem.createdAt)}
+                                    </span>
+                                  </div>
+                                )}
+                              </figcaption>
+                            </>
+                          )}
                         </div>
                       </figure>
                     ) : (

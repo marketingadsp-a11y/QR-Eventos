@@ -82,7 +82,9 @@
         "status": { "type": "string", "enum": ["approved", "pending", "rejected"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "likes": { "type": "integer" },
-        "featured": { "type": "boolean" }
+        "featured": { "type": "boolean" },
+        "guestTier": { "type": "string", "enum": ["normal", "premium"] },
+        "hideAuthorOnScreen": { "type": "boolean" }
       },
       "required": ["id", "albumId", "type", "author", "message", "status", "createdAt", "likes"]
     },

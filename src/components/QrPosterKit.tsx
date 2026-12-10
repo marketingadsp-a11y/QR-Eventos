@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import QRCode from 'qrcode';
-import { Check, Copy, Download, Printer } from 'lucide-react';
-import type { ProjectionSettings } from '../types/event';
+import { Check, Copy, Crown, Download, ExternalLink, Printer, Users } from 'lucide-react';
+import type { GuestTier, ProjectionSettings } from '../types/event';
 import { QrCodeDisplay } from './QrCodeDisplay';
 
 const EVEREST_LOGO = '/assets/aistudio/everest-correo-2_3d65918a.png';
@@ -9,19 +9,40 @@ const EVARISTO_IMG = '/assets/aistudio/descarga__2__4357d661.jpeg';
 
 interface QrPosterKitProps {
   guestUrl: string;
+  guestPremiumUrl: string;
   projectionUrl: string;
   settings: ProjectionSettings;
+  onOpenGuestPortal?: (tier: GuestTier) => void;
 }
 
-export function QrPosterKit({ guestUrl, projectionUrl, settings }: QrPosterKitProps) {
+export function QrPosterKit({
+  guestUrl,
+  guestPremiumUrl,
+  projectionUrl,
+  settings,
+  onOpenGuestPortal,
+}: QrPosterKitProps) {
+  const [posterTier, setPosterTier] = useState<GuestTier>('normal');
   const [posterTheme, setPosterTheme] = useState<'navy' | 'editorial'>('navy');
-  const [ctaLine, setCtaLine] = useState(
-    'Escaneá el QR, subí tus fotos y mensajes y miralos en vivo en la pantalla.'
+  const [ctaLineNormal, setCtaLineNormal] = useState(
+    'Escaneá el QR, subí tus fotos o videos y miralos en vivo en la pantalla.'
   );
-  const [copiedTarget, setCopiedTarget] = useState<'guest' | 'projection' | null>(null);
+  const [ctaLinePremium, setCtaLinePremium] = useState(
+    'Acceso Premium: subí fotos, videos, dedicatorias y mensajes en vivo a la pantalla.'
+  );
+  const [copiedTarget, setCopiedTarget] = useState<
+    'guest-normal' | 'guest-premium' | 'projection' | null
+  >(null);
   const [downloading, setDownloading] = useState(false);
 
-  const handleCopy = async (text: string, target: 'guest' | 'projection') => {
+  const isPremiumPoster = posterTier === 'premium';
+  const activeQrUrl = isPremiumPoster ? guestPremiumUrl : guestUrl;
+  const activeCtaLine = isPremiumPoster ? ctaLinePremium : ctaLineNormal;
+
+  const handleCopy = async (
+    text: string,
+    target: 'guest-normal' | 'guest-premium' | 'projection'
+  ) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedTarget(target);
@@ -57,7 +78,7 @@ export function QrPosterKit({ guestUrl, projectionUrl, settings }: QrPosterKitPr
 
       // Subtle frame
       ctx.strokeStyle = '#EAB308';
-      ctx.lineWidth = 8;
+      ctx.lineWidth = isPremiumPoster ? 12 : 8;
       ctx.strokeRect(48, 48, width - 96, height - 96);
 
       // Logo
@@ -65,23 +86,34 @@ export function QrPosterKit({ guestUrl, projectionUrl, settings }: QrPosterKitPr
         const logo = await loadImage(EVEREST_LOGO);
         const logoW = 460;
         const logoH = (logo.height / logo.width) * logoW;
-        ctx.drawImage(logo, (width - logoW) / 2, 110, logoW, logoH);
+        ctx.drawImage(logo, (width - logoW) / 2, 100, logoW, logoH);
       } catch {
         // fallback text if image fails
       }
 
       // Event title
       ctx.fillStyle = isNavy ? '#FFFFFF' : '#0A1628';
-      ctx.font = 'bold 54px Georgia, serif';
+      ctx.font = 'bold 52px Georgia, serif';
       ctx.textAlign = 'center';
-      ctx.fillText(settings.eventName, width / 2, 330, width - 160);
+      ctx.fillText(settings.eventName, width / 2, 310, width - 160);
+
+      // Optional Premium Banner
+      if (isPremiumPoster) {
+        ctx.fillStyle = '#EAB308';
+        ctx.beginPath();
+        ctx.roundRect(width / 2 - 210, 336, 420, 48, 24);
+        ctx.fill();
+        ctx.fillStyle = '#071224';
+        ctx.font = 'bold 24px sans-serif';
+        ctx.fillText('★  ACCESO INVITADOS PREMIUM  ★', width / 2, 368);
+      }
 
       // Evaristo circular/rounded portrait
       try {
         const evaristo = await loadImage(EVARISTO_IMG);
-        const size = 290;
+        const size = 270;
         const x = (width - size) / 2;
-        const y = 390;
+        const y = isPremiumPoster ? 410 : 385;
         ctx.save();
         ctx.beginPath();
         ctx.roundRect(x, y, size, size, 32);
@@ -99,13 +131,13 @@ export function QrPosterKit({ guestUrl, projectionUrl, settings }: QrPosterKitPr
       }
 
       // QR Code box
-      const qrDataUrl = await QRCode.toDataURL(guestUrl, {
+      const qrDataUrl = await QRCode.toDataURL(activeQrUrl, {
         width: 520,
         margin: 2,
         color: { dark: '#0A1628', light: '#FFFFFF' },
       });
       const qrImg = await loadImage(qrDataUrl);
-      const qrBoxSize = 520;
+      const qrBoxSize = 510;
       const qrX = (width - qrBoxSize) / 2;
       const qrY = 740;
       ctx.fillStyle = '#FFFFFF';
@@ -122,15 +154,19 @@ export function QrPosterKit({ guestUrl, projectionUrl, settings }: QrPosterKitPr
       // Instructions
       ctx.fillStyle = '#EAB308';
       ctx.font = 'bold 42px sans-serif';
-      ctx.fillText('¡ESCANEÁ Y SALÍ EN PANTALLA!', width / 2, 1375);
+      ctx.fillText(
+        isPremiumPoster ? '¡ESCANEÁ · ACCESO PREMIUM!' : '¡ESCANEÁ Y SALÍ EN PANTALLA!',
+        width / 2,
+        1375
+      );
 
       ctx.fillStyle = isNavy ? '#CBD5E1' : '#334155';
       ctx.font = '28px sans-serif';
-      ctx.fillText(ctaLine.slice(0, 72), width / 2, 1445, width - 180);
+      ctx.fillText(activeCtaLine.slice(0, 76), width / 2, 1445, width - 180);
       ctx.fillText('Sin descargar aplicaciones · Directo desde tu celular', width / 2, 1500);
 
       const link = document.createElement('a');
-      link.download = `cartel-qr-everest-${posterTheme}.png`;
+      link.download = `cartel-qr-everest-${posterTier}-${posterTheme}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
     } finally {
@@ -145,14 +181,50 @@ export function QrPosterKit({ guestUrl, projectionUrl, settings }: QrPosterKitPr
         <div className="no-print space-y-6 lg:col-span-5">
           <div>
             <h1 className="font-serif-display text-2xl font-semibold text-white sm:text-3xl">
-              Código QR y Cartel para Mesas
+              Códigos QR y Carteles para Mesas
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-300">
-              Imprimí este cartel para centros de mesa o tótems, o compartí los enlaces directos para invitados y proyectores.
+              Generá y descargá carteles separados para <strong>Invitados Normal</strong> (solo fotos y videos) e <strong>Invitados Premium</strong> (con dedicatorias y mensajes en vivo).
             </p>
           </div>
 
           <section className="space-y-4 rounded-2xl border border-white/10 bg-[#0B172A] p-5">
+            {/* Tier selector for QR Poster */}
+            <div>
+              <h2 className="text-xs font-semibold text-white">Tipo de QR para el cartel</h2>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPosterTier('normal')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    posterTier === 'normal'
+                      ? 'border-[#EAB308] bg-[#132645] text-white'
+                      : 'border-white/10 bg-[#081222] text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5 text-[#F3C63F]" />
+                  Invitados Normal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPosterTier('premium')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    posterTier === 'premium'
+                      ? 'border-[#EAB308] bg-[#EAB308]/15 text-[#F3C63F]'
+                      : 'border-white/10 bg-[#081222] text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Crown className="h-3.5 w-3.5 text-[#F3C63F]" />
+                  Invitados Premium
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+                {isPremiumPoster
+                  ? 'Permite fotos, videos, comentarios/dedicatorias, Solo Mensaje y mostrar el nombre en pantalla.'
+                  : 'Solo fotos y videos. Pide nombre o mesa únicamente como registro interno (oculto en pantalla).'}
+              </p>
+            </div>
+
             <div>
               <h2 className="text-xs font-semibold text-white">Estilo del cartel</h2>
               <div className="mt-2 grid grid-cols-2 gap-2">
@@ -191,8 +263,12 @@ export function QrPosterKit({ guestUrl, projectionUrl, settings }: QrPosterKitPr
               <textarea
                 id="poster-cta-input"
                 rows={2}
-                value={ctaLine}
-                onChange={(e) => setCtaLine(e.target.value)}
+                value={activeCtaLine}
+                onChange={(e) =>
+                  isPremiumPoster
+                    ? setCtaLinePremium(e.target.value)
+                    : setCtaLineNormal(e.target.value)
+                }
                 className="w-full rounded-lg border border-white/10 bg-[#081222] px-3 py-2 text-xs text-white focus:border-[#EAB308] focus:outline-none"
               />
             </div>
@@ -205,7 +281,11 @@ export function QrPosterKit({ guestUrl, projectionUrl, settings }: QrPosterKitPr
                 className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#EAB308] px-4 py-2.5 text-xs font-semibold text-[#071224] hover:bg-[#F3C63F] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Download className="h-4 w-4" />
-                {downloading ? 'Generando PNG…' : 'Descargar cartel PNG'}
+                {downloading
+                  ? 'Generando PNG…'
+                  : isPremiumPoster
+                  ? 'Descargar QR Premium PNG'
+                  : 'Descargar QR Normal PNG'}
               </button>
               <button
                 type="button"
@@ -218,28 +298,41 @@ export function QrPosterKit({ guestUrl, projectionUrl, settings }: QrPosterKitPr
             </div>
           </section>
 
-          {/* Direct Event URLs */}
+          {/* Direct Event URLs (Normal, Premium, Projection) */}
           <section className="space-y-4 rounded-2xl border border-white/10 bg-[#0B172A] p-5">
             <h2 className="text-sm font-semibold text-white">Enlaces directos del evento</h2>
 
+            {/* Normal Guest URL */}
             <div>
-              <p className="text-xs font-medium text-slate-300">
-                Enlace para Invitados (destino del QR)
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-slate-200">
+                  Panel Invitados Normal (solo foto/video)
+                </p>
+                {onOpenGuestPortal && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenGuestPortal('normal')}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#F3C63F] hover:text-[#FEF08A] cursor-pointer"
+                  >
+                    Abrir
+                    <ExternalLink className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
               <div className="mt-1.5 flex items-center gap-2">
                 <input
                   type="text"
                   readOnly
                   value={guestUrl}
-                  aria-label="Enlace para invitados"
+                  aria-label="Enlace para invitados normal"
                   className="font-mono-tabular flex-1 truncate rounded-lg border border-white/10 bg-[#081222] px-3 py-2 text-xs text-slate-300"
                 />
                 <button
                   type="button"
-                  onClick={() => handleCopy(guestUrl, 'guest')}
+                  onClick={() => handleCopy(guestUrl, 'guest-normal')}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#10203A] px-3 py-2 text-xs font-medium text-white hover:bg-[#172C4D] cursor-pointer whitespace-nowrap"
                 >
-                  {copiedTarget === 'guest' ? (
+                  {copiedTarget === 'guest-normal' ? (
                     <>
                       <Check className="h-3.5 w-3.5 text-emerald-400" />
                       Copiado
@@ -254,6 +347,53 @@ export function QrPosterKit({ guestUrl, projectionUrl, settings }: QrPosterKitPr
               </div>
             </div>
 
+            {/* Premium Guest URL */}
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F3C63F]">
+                  <Crown className="h-3.5 w-3.5" />
+                  Panel Invitados Premium (fotos, dedicatorias y mensajes)
+                </p>
+                {onOpenGuestPortal && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenGuestPortal('premium')}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#F3C63F] hover:text-[#FEF08A] cursor-pointer"
+                  >
+                    Abrir
+                    <ExternalLink className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+              <div className="mt-1.5 flex items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={guestPremiumUrl}
+                  aria-label="Enlace para invitados premium"
+                  className="font-mono-tabular flex-1 truncate rounded-lg border border-[#EAB308]/35 bg-[#081222] px-3 py-2 text-xs text-slate-200"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleCopy(guestPremiumUrl, 'guest-premium')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAB308]/40 bg-[#132645] px-3 py-2 text-xs font-medium text-[#F3C63F] hover:bg-[#1A335C] cursor-pointer whitespace-nowrap"
+                >
+                  {copiedTarget === 'guest-premium' ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      Copiado
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copiar
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Projection URL */}
             <div>
               <p className="text-xs font-medium text-slate-300">
                 Enlace de Pantalla de Proyección (TV / Proyector)
@@ -292,9 +432,10 @@ export function QrPosterKit({ guestUrl, projectionUrl, settings }: QrPosterKitPr
         <div className="flex justify-center lg:col-span-7">
           <div
             data-testid="qr-poster-preview"
+            data-poster-tier={posterTier}
             className={`w-full max-w-[460px] rounded-2xl border-2 p-8 text-center shadow-2xl ${
               posterTheme === 'navy'
-                ? 'border-[#EAB308]/70 bg-gradient-to-b from-[#0C1D3A] via-[#091529] to-[#060E1B] text-white'
+                ? 'border-[#EAB308]/75 bg-gradient-to-b from-[#0C1D3A] via-[#091529] to-[#060E1B] text-white'
                 : 'border-[#EAB308] bg-white text-[#0A1628]'
             }`}
           >
@@ -308,6 +449,13 @@ export function QrPosterKit({ guestUrl, projectionUrl, settings }: QrPosterKitPr
             <h2 className="font-serif-display mt-5 text-2xl font-semibold text-balance">
               {settings.eventName}
             </h2>
+
+            {isPremiumPoster && (
+              <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#EAB308] px-3.5 py-1 text-[11px] font-bold tracking-wide text-[#071224]">
+                <Crown className="h-3.5 w-3.5" />
+                ACCESO INVITADOS PREMIUM
+              </div>
+            )}
 
             <div className="mx-auto mt-5 h-32 w-32 overflow-hidden rounded-2xl border-2 border-[#EAB308]/75 shadow-lg">
               <img
@@ -325,18 +473,18 @@ export function QrPosterKit({ guestUrl, projectionUrl, settings }: QrPosterKitPr
                   : 'border border-slate-200 bg-white shadow-sm'
               }`}
             >
-              <QrCodeDisplay value={guestUrl} size={210} darkColor="#0A1628" lightColor="#FFFFFF" />
+              <QrCodeDisplay value={activeQrUrl} size={210} darkColor="#0A1628" lightColor="#FFFFFF" />
             </div>
 
             <p className="mt-5 text-base font-bold tracking-tight text-[#EAB308]">
-              ¡Escaneá y salí en pantalla!
+              {isPremiumPoster ? '¡Escaneá · Acceso Premium!' : '¡Escaneá y salí en pantalla!'}
             </p>
             <p
               className={`mt-2 text-xs leading-relaxed ${
                 posterTheme === 'navy' ? 'text-slate-300' : 'text-slate-600'
               }`}
             >
-              {ctaLine}
+              {activeCtaLine}
             </p>
             <p
               className={`mt-4 border-t pt-4 text-[11px] ${

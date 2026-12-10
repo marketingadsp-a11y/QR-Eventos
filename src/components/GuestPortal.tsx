@@ -12,11 +12,12 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import type { Album, MediaItem, ProjectionSettings } from '../types/event';
+import type { Album, GuestTier, MediaItem, ProjectionSettings } from '../types/event';
 import {
   formatRelativeTimeEs,
   readSavedGuestAuthor,
   resolveGuestAuthor,
+  shouldDisplayAuthorOnScreen,
   validateGuestSubmission,
   writeSavedGuestAuthor,
 } from '../utils/projectionLogic';
@@ -30,6 +31,7 @@ interface GuestPortalProps {
   settings: ProjectionSettings;
   reactionCount: number;
   standalone?: boolean;
+  tier?: GuestTier;
   onUploadVideoFile: (file: File, kind?: 'background' | 'clip') => Promise<string>;
   onSubmitItem: (payload: {
     author: string;
@@ -37,6 +39,8 @@ interface GuestPortalProps {
     imageDataUrl?: string;
     videoUrl?: string;
     albumId: string;
+    guestTier?: GuestTier;
+    hideAuthorOnScreen?: boolean;
   }) => Promise<MediaItem>;
   onSendReaction: (emoji: string, author?: string) => Promise<void>;
   onLikeItem: (id: string) => Promise<void>;
@@ -62,13 +66,16 @@ export function GuestPortal({
   settings,
   reactionCount,
   standalone = false,
+  tier = 'normal',
   onUploadVideoFile,
   onSubmitItem,
   onSendReaction,
   onLikeItem,
 }: GuestPortalProps) {
+  const isPremium = tier === 'premium';
   const [activeTab, setActiveTab] = useState<GuestTab>('subir');
   const [uploadMode, setUploadMode] = useState<UploadMode>('media');
+  const effectiveUploadMode: UploadMode = isPremium ? uploadMode : 'media';
   const [author, setAuthor] = useState(() => readSavedGuestAuthor());
   const [message, setMessage] = useState('');
   const [albumId, setAlbumId] = useState(albums[0]?.id || 'album-envivo');
@@ -177,7 +184,8 @@ export function GuestPortal({
     setSubmitFeedback(null);
 
     const targetAlbumId = albumId || albums[0]?.id || 'album-envivo';
-    const isMediaMode = uploadMode === 'media';
+    const isMediaMode = effectiveUploadMode === 'media';
+    const submittedMessage = isPremium ? message.trim() : '';
 
     // Mode-specific guard so "Foto / Video" prompts for media and "Solo Mensaje" prompts for text
     if (isMediaMode && !photoPreview && !videoFile) {
@@ -196,7 +204,7 @@ export function GuestPortal({
       return;
     }
 
-    if (!isMediaMode && !message.trim()) {
+    if (!isMediaMode && !submittedMessage) {
       const authorCheck = validateGuestSubmission({
         author,
         message: '',
@@ -214,7 +222,7 @@ export function GuestPortal({
 
     const validation = validateGuestSubmission({
       author,
-      message,
+      message: submittedMessage,
       hasPhoto: isMediaMode && Boolean(photoPreview),
       hasVideo: isMediaMode && Boolean(videoFile),
       albumId: targetAlbumId,
@@ -237,10 +245,12 @@ export function GuestPortal({
 
       const created = await onSubmitItem({
         author: resolveGuestAuthor(author),
-        message: message.trim(),
+        message: submittedMessage,
         imageDataUrl: isMediaMode && photoPreview ? photoPreview : undefined,
         videoUrl: uploadedVideoUrl,
         albumId: targetAlbumId,
+        guestTier: tier,
+        hideAuthorOnScreen: !isPremium,
       });
 
       setMessage('');
@@ -270,7 +280,7 @@ export function GuestPortal({
 
   const handleReactionClick = async (emoji: string) => {
     setLastSentReaction(emoji);
-    await onSendReaction(emoji, author.trim() || undefined);
+    await onSendReaction(emoji, isPremium ? author.trim() || undefined : undefined);
     window.setTimeout(() => {
       setLastSentReaction((curr) => (curr === emoji ? null : curr));
     }, 850);
@@ -279,6 +289,7 @@ export function GuestPortal({
   return (
     <div
       data-testid="guest-native-shell"
+      data-guest-tier={tier}
       className={`flex w-full max-w-full flex-col overflow-hidden bg-[#071120] text-slate-100 ${
         standalone ? 'h-[100dvh]' : 'h-[calc(100dvh-64px)]'
       }`}
@@ -299,9 +310,15 @@ export function GuestPortal({
               <h1 className="font-serif-display truncate text-sm font-semibold leading-tight text-white sm:text-base">
                 {settings.eventName}
               </h1>
-              <p className="truncate text-[11px] text-slate-400">
-                Portal en vivo · Everest
-              </p>
+              {isPremium ? (
+                <p className="truncate text-[11px] font-medium text-[#F3C63F]">
+                  Los de Oficina Perrones
+                </p>
+              ) : (
+                <p className="truncate text-[11px] text-slate-400">
+                  Portal en vivo · Everest
+                </p>
+              )}
             </div>
           </div>
 
@@ -342,49 +359,65 @@ export function GuestPortal({
       {/* Locked Native Vertical Scroll Body (zero horizontal drift, overscroll contained) */}
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-3.5 py-4 sm:px-6 sm:py-6">
         <div className="mx-auto w-full max-w-5xl">
-          {/* TAB 1: UPLOAD STUDIO (Foto / Video OR Solo Mensaje) */}
+          {/* TAB 1: UPLOAD STUDIO (Normal: Foto / Video only · Premium: Foto / Video + Solo Mensaje) */}
           {activeTab === 'subir' && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
               <section
-                aria-label="Subir foto, video o mensaje al evento"
+                aria-label={
+                  isPremium
+                    ? 'Subir foto, video o mensaje al evento'
+                    : 'Subir foto o video al evento'
+                }
                 className="rounded-2xl border border-white/10 bg-[#0B172A] p-4 sm:p-6 lg:col-span-7"
               >
-                {/* Mode Selector: FOTO / VIDEO vs SOLO MENSAJE */}
-                <div
-                  role="tablist"
-                  aria-label="Elegí qué querés subir"
-                  className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-[#071120] p-1.5"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={uploadMode === 'media'}
-                    onClick={() => handleSelectUploadMode('media')}
-                    className={`flex min-h-[46px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer sm:text-sm ${
-                      uploadMode === 'media'
-                        ? 'bg-[#EAB308] text-[#071224] shadow-sm'
-                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                    }`}
+                {/* Mode Selector: Only Premium guests see "Solo Mensaje" alongside "Foto / Video" */}
+                {isPremium ? (
+                  <div
+                    role="tablist"
+                    aria-label="Elegí qué querés subir"
+                    className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-[#071120] p-1.5"
                   >
-                    <Camera className="h-4 w-4 shrink-0" />
-                    <span>Foto / Video</span>
-                  </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={effectiveUploadMode === 'media'}
+                      onClick={() => handleSelectUploadMode('media')}
+                      className={`flex min-h-[46px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer sm:text-sm ${
+                        effectiveUploadMode === 'media'
+                          ? 'bg-[#EAB308] text-[#071224] shadow-sm'
+                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                      }`}
+                    >
+                      <Camera className="h-4 w-4 shrink-0" />
+                      <span>Foto / Video</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={uploadMode === 'message'}
-                    onClick={() => handleSelectUploadMode('message')}
-                    className={`flex min-h-[46px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer sm:text-sm ${
-                      uploadMode === 'message'
-                        ? 'bg-[#EAB308] text-[#071224] shadow-sm'
-                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                    }`}
-                  >
-                    <MessageSquare className="h-4 w-4 shrink-0" />
-                    <span>Solo Mensaje</span>
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={effectiveUploadMode === 'message'}
+                      onClick={() => handleSelectUploadMode('message')}
+                      className={`flex min-h-[46px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer sm:text-sm ${
+                        effectiveUploadMode === 'message'
+                          ? 'bg-[#EAB308] text-[#071224] shadow-sm'
+                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                      }`}
+                    >
+                      <MessageSquare className="h-4 w-4 shrink-0" />
+                      <span>Solo Mensaje</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#EAB308]/25 bg-[#071120] px-3.5 py-2.5">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-white sm:text-sm">
+                      <Camera className="h-4 w-4 text-[#F3C63F]" />
+                      <span>Subir Foto o Video</span>
+                    </div>
+                    <span className="text-[11px] font-medium text-[#F3C63F]">
+                      Formato {settings.mediaOrientation === 'vertical' ? 'Vertical' : 'Horizontal'}
+                    </span>
+                  </div>
+                )}
 
                 <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-4">
                   {/* Hidden native file inputs for Camera Photo, Camera Video, and Gallery */}
@@ -416,15 +449,17 @@ export function GuestPortal({
                   />
 
                   {/* MEDIA CAPTURE / PICKER ACTIONS (Only when Foto / Video is active) */}
-                  {uploadMode === 'media' && (
+                  {effectiveUploadMode === 'media' && (
                     <div>
                       <div className="mb-2 flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-slate-200">
                           Elegí cómo capturar o subir
                         </span>
-                        <span className="text-[11px] text-[#F3C63F]">
-                          Formato {settings.mediaOrientation === 'vertical' ? 'Vertical' : 'Horizontal'}
-                        </span>
+                        {isPremium && (
+                          <span className="text-[11px] text-[#F3C63F]">
+                            Formato {settings.mediaOrientation === 'vertical' ? 'Vertical' : 'Horizontal'}
+                          </span>
+                        )}
                       </div>
 
                       {photoPreview || videoPreviewUrl ? (
@@ -503,12 +538,19 @@ export function GuestPortal({
 
                   {/* Guest Author Name (Optional, persisted in browser localStorage, 16px prevents zoom) */}
                   <div>
-                    <label
-                      htmlFor="guest-author-input"
-                      className="mb-1.5 block text-xs font-semibold text-slate-200"
-                    >
-                      Tu nombre o mesa (opcional)
-                    </label>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="guest-author-input"
+                        className="text-xs font-semibold text-slate-200"
+                      >
+                        Tu nombre o mesa (opcional)
+                      </label>
+                      {!isPremium && (
+                        <span className="text-[11px] text-slate-400">
+                          Solo registro interno
+                        </span>
+                      )}
+                    </div>
                     <input
                       id="guest-author-input"
                       type="text"
@@ -522,6 +564,11 @@ export function GuestPortal({
                       placeholder="Ej.: Mariana López · Mesa 3"
                       className="min-h-[46px] w-full rounded-xl border border-white/15 bg-[#081222] px-3.5 py-2.5 text-[16px] leading-snug text-white placeholder:text-slate-500 focus:border-[#EAB308] focus:outline-none"
                     />
+                    {!isPremium && (
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        Se guarda solo como registro del evento y no se muestra en pantalla.
+                      </p>
+                    )}
                     {fieldErrors.author && (
                       <p role="alert" className="mt-1.5 text-xs text-rose-400">
                         {fieldErrors.author}
@@ -529,43 +576,45 @@ export function GuestPortal({
                     )}
                   </div>
 
-                  {/* Message / Caption (16px font-size prevents iOS Safari zoom!) */}
-                  <div>
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <label
-                        htmlFor="guest-message-input"
-                        className="text-xs font-semibold text-slate-200"
-                      >
-                        {uploadMode === 'message'
-                          ? 'Tu mensaje o saludo para la pantalla *'
-                          : 'Comentario o dedicatoria (opcional)'}
-                      </label>
-                      <span className="font-mono-tabular text-[11px] text-slate-400">
-                        {message.length}/220
-                      </span>
+                  {/* Message / Caption (Premium guests only — Normal guests upload photos/videos without dedications) */}
+                  {isPremium && (
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <label
+                          htmlFor="guest-message-input"
+                          className="text-xs font-semibold text-slate-200"
+                        >
+                          {effectiveUploadMode === 'message'
+                            ? 'Tu mensaje o saludo para la pantalla *'
+                            : 'Comentario o dedicatoria (opcional)'}
+                        </label>
+                        <span className="font-mono-tabular text-[11px] text-slate-400">
+                          {message.length}/220
+                        </span>
+                      </div>
+                      <textarea
+                        id="guest-message-input"
+                        rows={effectiveUploadMode === 'message' ? 4 : 2}
+                        maxLength={220}
+                        value={message}
+                        onChange={(e) => {
+                          setMessage(e.target.value);
+                          setFieldErrors((prev) => ({ ...prev, content: undefined }));
+                        }}
+                        placeholder={
+                          effectiveUploadMode === 'message'
+                            ? 'Escribí un saludo, brindis o dedicatoria para que aparezca en vivo…'
+                            : 'Sumá un texto corto para acompañar tu foto o video…'
+                        }
+                        className="w-full rounded-xl border border-white/15 bg-[#081222] px-3.5 py-2.5 text-[16px] leading-snug text-white placeholder:text-slate-500 focus:border-[#EAB308] focus:outline-none"
+                      />
+                      {effectiveUploadMode === 'message' && fieldErrors.content && (
+                        <p role="alert" className="mt-1.5 text-xs text-rose-400">
+                          {fieldErrors.content}
+                        </p>
+                      )}
                     </div>
-                    <textarea
-                      id="guest-message-input"
-                      rows={uploadMode === 'message' ? 4 : 2}
-                      maxLength={220}
-                      value={message}
-                      onChange={(e) => {
-                        setMessage(e.target.value);
-                        setFieldErrors((prev) => ({ ...prev, content: undefined }));
-                      }}
-                      placeholder={
-                        uploadMode === 'message'
-                          ? 'Escribí un saludo, brindis o dedicatoria para que aparezca en vivo…'
-                          : 'Sumá un texto corto para acompañar tu foto o video…'
-                      }
-                      className="w-full rounded-xl border border-white/15 bg-[#081222] px-3.5 py-2.5 text-[16px] leading-snug text-white placeholder:text-slate-500 focus:border-[#EAB308] focus:outline-none"
-                    />
-                    {uploadMode === 'message' && fieldErrors.content && (
-                      <p role="alert" className="mt-1.5 text-xs text-rose-400">
-                        {fieldErrors.content}
-                      </p>
-                    )}
-                  </div>
+                  )}
 
                   {/* Album Selector (16px font-size prevents iOS Safari zoom!) */}
                   {albums.length > 1 && (
@@ -613,7 +662,7 @@ export function GuestPortal({
                     <Send className="h-4 w-4" />
                     {submitting
                       ? 'Enviando a pantalla…'
-                      : uploadMode === 'message'
+                      : effectiveUploadMode === 'message'
                       ? 'Enviar mensaje a la pantalla'
                       : videoFile
                       ? 'Subir video a la pantalla'
@@ -669,13 +718,15 @@ export function GuestPortal({
                         >
                           <img
                             src={item.imageUrl}
-                            alt={item.message || `Foto de ${item.author}`}
+                            alt={item.message || 'Foto compartida en el evento'}
                             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                             referrerPolicy="no-referrer"
                           />
-                          <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 py-1.5 text-left text-[11px] font-medium text-white">
-                            {item.author}
-                          </span>
+                          {shouldDisplayAuthorOnScreen(item) && (
+                            <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 py-1.5 text-left text-[11px] font-medium text-white">
+                              {item.author}
+                            </span>
+                          )}
                         </button>
                       ))}
                     </div>
@@ -770,7 +821,15 @@ export function GuestPortal({
 
                       <div className="p-3.5">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="truncate text-sm font-semibold text-white">{item.author}</p>
+                          {shouldDisplayAuthorOnScreen(item) ? (
+                            <p className="truncate text-sm font-semibold text-white">
+                              {item.author}
+                            </p>
+                          ) : (
+                            <p className="truncate text-xs font-medium text-slate-400">
+                              Momento Everest
+                            </p>
+                          )}
                           <span className="font-mono-tabular shrink-0 text-[11px] text-slate-400">
                             {formatRelativeTimeEs(item.createdAt)}
                           </span>
@@ -819,21 +878,21 @@ export function GuestPortal({
       <footer
         aria-label="Reacciones en vivo siempre visibles"
         data-testid="guest-reactions-dock"
-        className="shrink-0 border-t border-white/12 bg-[#0A1628]/96 px-3 pt-2 pb-[max(0.55rem,env(safe-area-inset-bottom))] backdrop-blur-xl"
+        className="shrink-0 border-t border-white/12 bg-[#0A1628]/96 px-3 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] backdrop-blur-xl"
       >
         <div className="mx-auto max-w-5xl">
-          <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5 text-[11px]">
+          <div className="mb-2 flex items-center justify-between gap-2 px-0.5 text-xs">
             <span className="font-medium text-slate-300">
               {lastSentReaction
                 ? `¡Enviaste ${lastSentReaction} a la pantalla!`
                 : 'Tocá una reacción para lanzarla en vivo'}
             </span>
-            <span className="font-mono-tabular text-[#F3C63F]">
+            <span className="font-mono-tabular font-semibold text-[#F3C63F]">
               {reactionCount}
             </span>
           </div>
 
-          <div className="grid grid-cols-8 gap-1 sm:gap-2">
+          <div className="grid grid-cols-4 gap-2 sm:grid-cols-8 sm:gap-2.5">
             {REACTION_BUTTONS.map((rx) => {
               const active = lastSentReaction === rx.emoji;
               return (
@@ -842,10 +901,10 @@ export function GuestPortal({
                   type="button"
                   onClick={() => handleReactionClick(rx.emoji)}
                   aria-label={`Enviar reacción ${rx.label} (${rx.emoji})`}
-                  className={`flex h-11 w-full items-center justify-center rounded-xl border text-[19px] sm:text-xl transition-transform active:scale-90 cursor-pointer ${
+                  className={`flex h-[52px] w-full items-center justify-center rounded-2xl border text-[28px] leading-none transition-transform active:scale-90 cursor-pointer sm:h-[52px] sm:text-[26px] ${
                     active
                       ? 'border-[#EAB308] bg-[#EAB308]/25 scale-105'
-                      : 'border-white/10 bg-[#081222] hover:border-[#EAB308]/50 hover:bg-[#10203A]'
+                      : 'border-white/12 bg-[#081222] hover:border-[#EAB308]/55 hover:bg-[#10203A]'
                   }`}
                 >
                   <span aria-hidden="true">{rx.emoji}</span>
@@ -896,7 +955,9 @@ export function GuestPortal({
             )}
             <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
               <div>
-                <p className="text-sm font-semibold text-[#F3C63F]">{lightboxItem.author}</p>
+                {shouldDisplayAuthorOnScreen(lightboxItem) && (
+                  <p className="text-sm font-semibold text-[#F3C63F]">{lightboxItem.author}</p>
+                )}
                 {lightboxItem.message && (
                   <p className="mt-1 text-sm text-slate-200">{lightboxItem.message}</p>
                 )}

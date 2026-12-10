@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MonitorPlay } from 'lucide-react';
-import type { AppView } from './types/event';
+import type { AppView, GuestTier } from './types/event';
 import { useEventRealtime } from './hooks/useEventRealtime';
 import {
   isProtectedOrganizerView,
   readOrganizerUnlockedSession,
   writeOrganizerUnlockedSession,
 } from './utils/accessGate';
+import { parseGuestTierParam } from './utils/projectionLogic';
 import { ControlDashboard } from './components/ControlDashboard';
 import { ProjectionStage } from './components/ProjectionStage';
 import { GuestPortal } from './components/GuestPortal';
@@ -18,19 +19,30 @@ const EVEREST_LOGO = '/assets/aistudio/everest-correo-2_3d65918a.png';
 function parseViewFromUrl(): AppView {
   const params = new URLSearchParams(window.location.search);
   const raw = params.get('vista');
+  if (raw === 'oficina') return 'invitado';
   if (raw === 'proyeccion' || raw === 'invitado' || raw === 'qr' || raw === 'control') {
     return raw;
   }
   return 'control';
 }
 
+function parseGuestTierFromUrl(): GuestTier {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('vista') === 'oficina') return 'premium';
+  return parseGuestTierParam(params.get('tipo'));
+}
+
 function isStandaloneQrMode(): boolean {
   const params = new URLSearchParams(window.location.search);
-  return params.get('vista') === 'invitado' && params.get('modo') === 'qr';
+  return (
+    params.get('vista') === 'oficina' ||
+    (params.get('vista') === 'invitado' && params.get('modo') === 'qr')
+  );
 }
 
 export default function App() {
   const [view, setView] = useState<AppView>(() => parseViewFromUrl());
+  const [guestTier, setGuestTier] = useState<GuestTier>(() => parseGuestTierFromUrl());
   const [standaloneQr, setStandaloneQr] = useState<boolean>(() => isStandaloneQrMode());
   const [organizerUnlocked, setOrganizerUnlocked] = useState<boolean>(() =>
     readOrganizerUnlockedSession()
@@ -54,13 +66,18 @@ export default function App() {
     navigateProjection,
   } = useEventRealtime();
 
-  const navigateTo = (nextView: AppView) => {
+  const navigateTo = (nextView: AppView, nextTier?: GuestTier) => {
     setView(nextView);
     setStandaloneQr(false);
+    const resolvedTier: GuestTier = nextView === 'invitado' ? nextTier || 'normal' : 'normal';
+    setGuestTier(resolvedTier);
     const url = new URL(window.location.href);
     url.searchParams.delete('modo');
+    url.searchParams.delete('tipo');
     if (nextView === 'control') {
       url.searchParams.delete('vista');
+    } else if (nextView === 'invitado' && resolvedTier === 'premium') {
+      url.searchParams.set('vista', 'oficina');
     } else {
       url.searchParams.set('vista', nextView);
     }
@@ -80,16 +97,18 @@ export default function App() {
   useEffect(() => {
     const onPopState = () => {
       setView(parseViewFromUrl());
+      setGuestTier(parseGuestTierFromUrl());
       setStandaloneQr(isStandaloneQrMode());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const { guestUrl, projectionUrl } = useMemo(() => {
+  const { guestUrl, guestPremiumUrl, projectionUrl } = useMemo(() => {
     const origin = window.location.origin;
     return {
       guestUrl: `${origin}/?vista=invitado&modo=qr`,
+      guestPremiumUrl: `${origin}/?vista=oficina`,
       projectionUrl: `${origin}/?vista=proyeccion`,
     };
   }, []);
@@ -229,6 +248,7 @@ export default function App() {
             settings={state.settings}
             reactionCount={state.reactionCount}
             standalone={hideTopChrome}
+            tier={guestTier}
             onUploadVideoFile={uploadVideoFile}
             onSubmitItem={submitItem}
             onSendReaction={sendReaction}
@@ -237,8 +257,10 @@ export default function App() {
         ) : view === 'qr' ? (
           <QrPosterKit
             guestUrl={guestUrl}
+            guestPremiumUrl={guestPremiumUrl}
             projectionUrl={projectionUrl}
             settings={state.settings}
+            onOpenGuestPortal={(targetTier) => navigateTo('invitado', targetTier)}
           />
         ) : (
           <ControlDashboard

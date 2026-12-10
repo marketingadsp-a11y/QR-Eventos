@@ -86,7 +86,7 @@ service cloud.firestore {
 
     function isValidMediaItem(data, itemId) {
       return data.keys().hasAll(['id', 'albumId', 'type', 'author', 'message', 'status', 'createdAt', 'likes'])
-        && data.keys().hasOnly(['id', 'albumId', 'type', 'imageUrl', 'videoUrl', 'author', 'message', 'status', 'createdAt', 'likes', 'featured'])
+        && data.keys().hasOnly(['id', 'albumId', 'type', 'imageUrl', 'videoUrl', 'author', 'message', 'status', 'createdAt', 'likes', 'featured', 'guestTier', 'hideAuthorOnScreen'])
         && data.id == itemId
         && isValidId(data.id)
         && isValidId(data.albumId)
@@ -101,7 +101,9 @@ service cloud.firestore {
         && data.status in ['approved', 'pending', 'rejected']
         && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40
         && data.likes is int && data.likes >= 0
-        && (!('featured' in data) || data.featured is bool);
+        && (!('featured' in data) || data.featured is bool)
+        && (!('guestTier' in data) || data.guestTier in ['normal', 'premium'])
+        && (!('hideAuthorOnScreen' in data) || data.hideAuthorOnScreen is bool);
     }
 
     function isValidReaction(data, reactionId) {

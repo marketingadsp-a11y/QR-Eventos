@@ -10,6 +10,7 @@ export interface Album {
 
 export type MediaType = 'photo' | 'video' | 'message';
 export type ModerationStatus = 'approved' | 'pending' | 'rejected';
+export type GuestTier = 'normal' | 'premium';
 
 export interface MediaItem {
   id: string;
@@ -23,6 +24,8 @@ export interface MediaItem {
   createdAt: string;
   likes: number;
   featured?: boolean;
+  guestTier?: GuestTier;
+  hideAuthorOnScreen?: boolean;
 }
 
 export type RhythmMode = 'all' | 'latest' | 'recent5' | 'collage';
